@@ -54,6 +54,12 @@ public:
     QToolButton *closeButton() const;
     QLineEdit *searchLineEdit() const;
 
+    void setSearchLineEditVisible(bool visible);
+    bool isSearchLineEditVisible() const;
+
+    void setAccentButtonsVisible(bool visible);
+    bool areAccentButtonsVisible() const;
+
     void setMenuBar(QMenuBar *menuBar);
     QMenuBar *menuBar() const;
 
@@ -90,6 +96,7 @@ private:
     QToolButton *m_minButton{nullptr};
     bool m_themeDark{false};
     bool m_pinned{false};
+    bool m_accentButtonsVisible{true};
     QToolButton *m_maxButton{nullptr};
     QToolButton *m_closeButton{nullptr};
     QLineEdit *m_searchLineEdit{nullptr};

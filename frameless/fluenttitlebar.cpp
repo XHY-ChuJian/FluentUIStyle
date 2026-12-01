@@ -23,7 +23,8 @@ constexpr QChar kChromeMinimize(0xE921);
 constexpr QChar kChromeMaximize(0xE922);
 constexpr QChar kChromeRestore(0xE923);
 constexpr QChar kChromeClose(0xE8BB);
-constexpr QChar kChromeTheme(0xE706);
+constexpr QChar kChromeThemeLight(0xE706); // 太阳：当前暗色，点击切回浅色
+constexpr QChar kChromeThemeDark(0xE708);  // 月亮：当前浅色，点击切到暗色
 constexpr QChar kChromePin(0xE718);
 constexpr QChar kChromePinned(0xE77A);
 constexpr QChar kChromeSearch(0xE721);
@@ -193,7 +194,7 @@ FluentTitleBar::FluentTitleBar(QMainWindow *window)
 #endif
 
   m_themeButton = createCaptionButton(this, QStringLiteral("win_caption_theme"),
-                                      kChromeTheme, 40, 16);
+                                      kChromeThemeDark, 40, 16);
   m_pinButton = createCaptionButton(this, QStringLiteral("win_caption_pin"),
                                     kChromePin, 40, 16);
   m_pinButton->setCheckable(true);
@@ -305,7 +306,7 @@ void FluentTitleBar::setAccentColors(const QList<QColor> &colors) {
   for (int i = 0; i < m_accentButtons.size(); ++i) {
     auto *btn = static_cast<FluentAccentColorButton *>(m_accentButtons[i]);
     if (i < m_accentColors.size()) {
-      btn->setVisible(true);
+      btn->setVisible(m_accentButtonsVisible);
       btn->setColor(m_accentColors[i]);
       btn->setToolTip(QObject::tr("强调色: %1").arg(m_accentColors[i].name()));
     } else {
@@ -326,6 +327,33 @@ QToolButton *FluentTitleBar::maxButton() const { return m_maxButton; }
 QToolButton *FluentTitleBar::closeButton() const { return m_closeButton; }
 
 QLineEdit *FluentTitleBar::searchLineEdit() const { return m_searchLineEdit; }
+
+void FluentTitleBar::setSearchLineEditVisible(bool visible) {
+  if (m_searchLineEdit) {
+    m_searchLineEdit->setVisible(visible);
+  }
+}
+
+bool FluentTitleBar::isSearchLineEditVisible() const {
+  return m_searchLineEdit && !m_searchLineEdit->isHidden();
+}
+
+void FluentTitleBar::setAccentButtonsVisible(bool visible) {
+  if (m_accentButtonsVisible == visible) {
+    return;
+  }
+
+  m_accentButtonsVisible = visible;
+  for (int i = 0; i < m_accentButtons.size(); ++i) {
+    if (QToolButton *btn = m_accentButtons[i]) {
+      btn->setVisible(visible && i < m_accentColors.size());
+    }
+  }
+}
+
+bool FluentTitleBar::areAccentButtonsVisible() const {
+  return m_accentButtonsVisible;
+}
 
 void FluentTitleBar::setMenuBar(QMenuBar *menuBar) {
   if (m_menuBar == menuBar) {
@@ -426,9 +454,10 @@ void FluentTitleBar::updateMaxButton() {
 }
 
 void FluentTitleBar::updateThemeButton() {
-  m_themeButton->setText(QString(kChromeTheme));
+  m_themeButton->setText(QString(m_themeDark ? kChromeThemeLight : kChromeThemeDark));
   m_themeButton->setToolTip(m_themeDark ? QObject::tr("切换到浅色主题")
                                         : QObject::tr("切换到暗色主题"));
+  m_themeButton->update();
 }
 
 void FluentTitleBar::updatePinButton() {

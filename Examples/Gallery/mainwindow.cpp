@@ -705,6 +705,60 @@ void MainWindow::setupSettingsPage()
     accentExpander->addContentWidget( ui->widgetAccentColor );
     accentExpander->setExpanded( false );
 
+#ifdef GALLERY_ENABLE_FRAMELESS
+    auto makeSwitch = [ this ]( const QString& objectName, bool checked ) -> QCheckBox*
+    {
+        auto* sw = new QCheckBox( checked ? tr( "开" ) : tr( "关" ), ui->scrollAreaWidgetContents );
+        sw->setObjectName( objectName );
+        sw->setProperty( SwitchStyleProperty, true );
+        sw->setChecked( checked );
+        connect( sw,
+                 &QCheckBox::toggled,
+                 sw,
+                 [ sw ]( bool on )
+                 {
+                     sw->setText( on ? tr( "开" ) : tr( "关" ) );
+                 } );
+        return sw;
+    };
+
+    auto* titleBarTitle = makeSectionTitle( tr( "标题栏" ) );
+
+    auto* titleBarSearchSwitch = makeSwitch( QStringLiteral( "settingsTitleBarSearchSwitch" ), true );
+    connect( titleBarSearchSwitch,
+             &QCheckBox::toggled,
+             this,
+             [ this ]( bool visible )
+             {
+                 if ( FluentTitleBar* titleBar = m_windowFrame ? m_windowFrame->titleBar() : nullptr )
+                 {
+                     titleBar->setSearchLineEditVisible( visible );
+                 }
+             } );
+    auto* titleBarSearchCard = makeCard( QStringLiteral( "settingsTitleBarSearchCard" ),
+                                         static_cast<int>( SegoeIcon::Search ),
+                                         tr( "搜索框" ),
+                                         tr( "在窗口标题栏中显示搜索输入框" ),
+                                         titleBarSearchSwitch );
+
+    auto* titleBarAccentSwitch = makeSwitch( QStringLiteral( "settingsTitleBarAccentSwitch" ), true );
+    connect( titleBarAccentSwitch,
+             &QCheckBox::toggled,
+             this,
+             [ this ]( bool visible )
+             {
+                 if ( FluentTitleBar* titleBar = m_windowFrame ? m_windowFrame->titleBar() : nullptr )
+                 {
+                     titleBar->setAccentButtonsVisible( visible );
+                 }
+             } );
+    auto* titleBarAccentCard = makeCard( QStringLiteral( "settingsTitleBarAccentCard" ),
+                                         static_cast<int>( SegoeIcon::Highlight ),
+                                         tr( "快捷强调色" ),
+                                         tr( "在窗口标题栏中显示三个快捷强调色按钮" ),
+                                         titleBarAccentSwitch );
+#endif
+
     auto* aboutTitle  = makeSectionTitle( tr( "关于" ) );
     auto* aboutButton = new QToolButton( ui->scrollAreaWidgetContents );
     aboutButton->setProperty( IconGlyphProperty, QChar( static_cast<ushort>( SegoeIcon::ChevronRight ) ) );
@@ -759,6 +813,12 @@ void MainWindow::setupSettingsPage()
     ui->gridLayout_29->addWidget( backgroundCard, row++, 0 );
     ui->gridLayout_29->addWidget( navigationCard, row++, 0 );
     ui->gridLayout_29->addWidget( accentExpander, row++, 0 );
+#ifdef GALLERY_ENABLE_FRAMELESS
+    ui->gridLayout_29->setRowMinimumHeight( row++, 28 );
+    ui->gridLayout_29->addWidget( titleBarTitle, row++, 0 );
+    ui->gridLayout_29->addWidget( titleBarSearchCard, row++, 0 );
+    ui->gridLayout_29->addWidget( titleBarAccentCard, row++, 0 );
+#endif
     ui->gridLayout_29->setRowMinimumHeight( row++, 28 );
     ui->gridLayout_29->addWidget( aboutTitle, row++, 0 );
     ui->gridLayout_29->addWidget( aboutCard, row++, 0 );
