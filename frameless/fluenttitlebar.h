@@ -7,8 +7,10 @@
 
 class QAction;
 class QButtonGroup;
+class QHBoxLayout;
 class QLineEdit;
 class QMainWindow;
+class QMenuBar;
 class QLabel;
 
 class FluentAccentColorButton : public QToolButton
@@ -52,6 +54,9 @@ public:
     QToolButton *closeButton() const;
     QLineEdit *searchLineEdit() const;
 
+    void setMenuBar(QMenuBar *menuBar);
+    QMenuBar *menuBar() const;
+
     void setThemeDark(bool dark);
     void setPinned(bool pinned);
 
@@ -72,8 +77,10 @@ private:
     void onAccentButtonClicked(int id);
 
     QMainWindow *m_window{nullptr};
+    QHBoxLayout *m_layout{nullptr};
     QLabel *m_iconLabel{nullptr};
     QLabel *m_titleLabel{nullptr};
+    QMenuBar *m_menuBar{nullptr};
     QList<QColor> m_accentColors;
     QList<QToolButton *> m_accentButtons;
     QButtonGroup *m_accentButtonGroup{nullptr};

@@ -12,6 +12,7 @@
 #include <QLabel>
 #include <QMainWindow>
 #include <QMenu>
+#include <QMenuBar>
 #include <QPainter>
 #include <QPixmap>
 #include <QToolButton>
@@ -206,7 +207,9 @@ FluentTitleBar::FluentTitleBar(QMainWindow *window)
                                       kChromeClose);
 
   m_searchLineEdit = new QLineEdit(this);
-  m_searchLineEdit->setMinimumWidth(300);
+  m_searchLineEdit->setMinimumWidth(200);
+  m_searchLineEdit->setMaximumWidth(300);
+  m_searchLineEdit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   m_searchLineEdit->setPlaceholderText(tr("搜索..."));
   m_searchLineEdit->setClearButtonEnabled(true);
 
@@ -226,26 +229,26 @@ FluentTitleBar::FluentTitleBar(QMainWindow *window)
   m_searchAction = m_searchLineEdit->addAction(searchIcon(m_themeDark),
                                                QLineEdit::TrailingPosition);
 
-  auto *layout = new QHBoxLayout(this);
-  layout->setContentsMargins(12, 0, 0, 0);
-  layout->setSpacing(8);
-  layout->addWidget(m_iconLabel);
-  layout->addWidget(m_titleLabel);
-  layout->addStretch();
+  m_layout = new QHBoxLayout(this);
+  m_layout->setContentsMargins(12, 0, 0, 0);
+  m_layout->setSpacing(8);
+  m_layout->addWidget(m_iconLabel);
+  m_layout->addWidget(m_titleLabel);
+  m_layout->addStretch(1);
 
-  layout->addWidget(m_searchLineEdit, 0, Qt::AlignCenter);
-  layout->addStretch();
+  m_layout->addWidget(m_searchLineEdit, 1);
+  m_layout->addStretch(1);
 
   for (auto *btn : m_accentButtons) {
-    layout->addWidget(btn, 0, Qt::AlignVCenter);
+    m_layout->addWidget(btn, 0, Qt::AlignVCenter);
   }
-  layout->addSpacing(4);
+  m_layout->addSpacing(4);
 
-  layout->addWidget(m_themeButton);
-  layout->addWidget(m_pinButton);
-  layout->addWidget(m_minButton);
-  layout->addWidget(m_maxButton);
-  layout->addWidget(m_closeButton);
+  m_layout->addWidget(m_themeButton);
+  m_layout->addWidget(m_pinButton);
+  m_layout->addWidget(m_minButton);
+  m_layout->addWidget(m_maxButton);
+  m_layout->addWidget(m_closeButton);
 
   connect(m_minButton, &QToolButton::clicked, m_window,
           &QWidget::showMinimized);
@@ -323,6 +326,33 @@ QToolButton *FluentTitleBar::maxButton() const { return m_maxButton; }
 QToolButton *FluentTitleBar::closeButton() const { return m_closeButton; }
 
 QLineEdit *FluentTitleBar::searchLineEdit() const { return m_searchLineEdit; }
+
+void FluentTitleBar::setMenuBar(QMenuBar *menuBar) {
+  if (m_menuBar == menuBar) {
+    return;
+  }
+
+  if (m_menuBar && m_layout) {
+    m_layout->removeWidget(m_menuBar);
+  }
+
+  m_menuBar = menuBar;
+  if (!m_menuBar || !m_layout) {
+    return;
+  }
+
+  // 内联到标题栏时按实际菜单项收缩宽度，避免挤占右侧空白拖拽区与搜索框
+  m_menuBar->setParent(this);
+  m_menuBar->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+  m_menuBar->setAttribute(Qt::WA_TranslucentBackground, true);
+  m_menuBar->setAttribute(Qt::WA_StyledBackground, false);
+  m_menuBar->setAutoFillBackground(false);
+
+  const int insertIndex = m_layout->indexOf(m_titleLabel) + 1;
+  m_layout->insertWidget(insertIndex, m_menuBar, 0, Qt::AlignVCenter);
+}
+
+QMenuBar *FluentTitleBar::menuBar() const { return m_menuBar; }
 
 void FluentTitleBar::setThemeDark(bool dark) {
   if (m_themeDark == dark) {

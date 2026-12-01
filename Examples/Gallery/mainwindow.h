@@ -147,7 +147,6 @@ private:
 
     QTabBar *m_tabBarWidgetBg{nullptr};
     WidgetBgMode m_widgetBgMode{WidgetBgMode::None};
-    QAction *m_navigationToggleAction{nullptr};
     ExTour *m_galleryTour{nullptr};
 
     ExComboBox *themeComboBox{nullptr};

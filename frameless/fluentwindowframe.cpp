@@ -76,9 +76,10 @@ void FluentWindowFrame::setupWindowAgent()
     m_windowAgent->setup(m_window);
 }
 
-void FluentWindowFrame::installChromeHeader(QMenuBar *menuBar)
+void FluentWindowFrame::installChromeHeader(QMenuBar *menuBar, bool inlineMenuBar)
 {
     m_menuBar = menuBar;
+    m_inlineMenuBar = inlineMenuBar;
 
     if (!m_titleBar)
     {
@@ -94,10 +95,15 @@ void FluentWindowFrame::installChromeHeader(QMenuBar *menuBar)
         layout->setContentsMargins(0, 0, 0, 0);
         layout->setSpacing(0);
         layout->addWidget(m_titleBar);
-        if (m_menuBar)
+        if (m_menuBar && !m_inlineMenuBar)
         {
             layout->addWidget(m_menuBar);
         }
+    }
+
+    if (m_menuBar && m_inlineMenuBar)
+    {
+        m_titleBar->setMenuBar(m_menuBar);
     }
 
     attachChromeHeader();

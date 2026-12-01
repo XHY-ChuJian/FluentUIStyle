@@ -20,7 +20,7 @@ public:
     explicit FluentWindowFrame( QMainWindow* window, QObject* parent = nullptr );
     ~FluentWindowFrame() override;
 
-    void installChromeHeader( QMenuBar* menuBar );
+    void installChromeHeader( QMenuBar* menuBar, bool inlineMenuBar = false );
 
     FluentTitleBar* titleBar() const;
 
@@ -39,4 +39,5 @@ private:
     FluentTitleBar* m_titleBar { nullptr };
     QWidget* m_chromeHeader { nullptr };
     QMenuBar* m_menuBar { nullptr };
+    bool m_inlineMenuBar { false };
 };

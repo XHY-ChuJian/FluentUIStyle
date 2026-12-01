@@ -361,7 +361,7 @@ MainWindow::MainWindow( QWidget* parent )
 
 #ifdef GALLERY_ENABLE_FRAMELESS
     m_windowFrame = new FluentWindowFrame( this, this );
-    m_windowFrame->installChromeHeader( m_menuBar );
+    m_windowFrame->installChromeHeader( m_menuBar, true );
     setupTitleBarChrome();
 #elif defined( Q_OS_ANDROID )
     m_menuBar->hide();
@@ -371,8 +371,22 @@ MainWindow::MainWindow( QWidget* parent )
 
     setWindowIcon( QIcon( ":/appicon.ico" ) );
 
-    setWindowTitle(
-        tr( "FluentUI Gallery - QStyle [%1 | %2 | Qt %3]" ).arg( buildConfigurationName(), targetArchitectureName(), QT_VERSION_STR ) );
+    setWindowTitle( tr( "FluentUI Gallery - QStyle" ) );
+
+    if ( QStatusBar* bar = statusBar() )
+    {
+        bar->setAttribute( Qt::WA_TranslucentBackground, true );
+        bar->setAttribute( Qt::WA_StyledBackground, false );
+        bar->setAutoFillBackground( false );
+
+        auto* buildInfoLabel = new QLabel(
+            QStringLiteral( "%1 | %2 | Qt %3" ).arg( buildConfigurationName(), targetArchitectureName(), QStringLiteral( QT_VERSION_STR ) ),
+            bar );
+        buildInfoLabel->setObjectName( QStringLiteral( "statusBuildInfoLabel" ) );
+        buildInfoLabel->setContentsMargins( 8, 0, 8, 0 );
+        buildInfoLabel->setAutoFillBackground( false );
+        bar->addPermanentWidget( buildInfoLabel );
+    }
 
     // Initialize widgets with fluent border style
     initializeFluentBorderWidgets();
@@ -967,7 +981,17 @@ void MainWindow::buildMainMenus()
 
     QAction* showStatusBarAction = viewMenu->addAction( createFluentIcon( "\ue9d9" ), tr( "显示状态栏" ) );
     showStatusBarAction->setCheckable( true );
-    showStatusBarAction->setChecked( true );
+    showStatusBarAction->setChecked( !statusBar() || statusBar()->isVisible() );
+    connect( showStatusBarAction,
+             &QAction::toggled,
+             this,
+             [ this ]( bool visible )
+             {
+                 if ( QStatusBar* bar = statusBar() )
+                 {
+                     bar->setVisible( visible );
+                 }
+             } );
     g_actionIconMap[ showStatusBarAction ] = "\ue9d9";
 
     viewMenu->addSeparator();
@@ -1066,7 +1090,6 @@ void MainWindow::rebuildMenuAndToolBar()
             QObject::disconnect( m_tabBarWidgetBg, nullptr, this, nullptr );
         }
 
-        m_navigationToggleAction = nullptr;
         themeComboBox            = nullptr;
         m_colorSchemeCombo       = nullptr;
         m_styleComboBox          = nullptr;
@@ -1078,30 +1101,13 @@ void MainWindow::rebuildMenuAndToolBar()
 
     // Initialize menu
     buildMainMenus();
+    if ( m_menuBar )
+    {
+        m_menuBar->updateGeometry();
+    }
 
     // Initialize toolbar
     m_toolBar = addToolBar( tr( "工具栏" ) );
-
-    m_navigationToggleAction = addToolBarAction( m_toolBar, QStringLiteral( "\uE700" ), QString(), QKeySequence() );
-    if ( m_navigationToggleAction )
-    {
-        connect( m_navigationToggleAction,
-                 &QAction::triggered,
-                 this,
-                 [ this ]( bool checked )
-                 {
-                     Q_UNUSED( checked );
-                     if ( !m_winUINavigationView )
-                     {
-                         return;
-                     }
-                     const bool expand = m_winUINavigationView->navigationExpanded();
-                     m_winUINavigationView->setNavigationExpanded( !expand );
-                     ui->rBOnlyIcon->setChecked( expand );
-                     ui->rBIconAndText->setChecked( !expand );
-                 } );
-    }
-    m_toolBar->addSeparator();
 
     // Add file actions
     addToolBarAction( m_toolBar, "\ue8a5", tr( "新建" ), QKeySequence( "Ctrl+N" ) );
@@ -1267,19 +1273,15 @@ void MainWindow::startGalleryTour()
         steps.append( step );
     }
 
-    // 3. 工具栏控制左侧导航栏是否 Expand 的 Action
-    QWidget* navTarget = nullptr;
-    if ( m_toolBar && m_navigationToggleAction )
-    {
-        navTarget = m_toolBar->widgetForAction( m_navigationToggleAction );
-    }
+    // 3. 左侧导航栏内置的展开/折叠汉堡按钮
+    QWidget* navTarget = m_winUINavigationView ? m_winUINavigationView->paneToggleButton() : nullptr;
     if ( navTarget && navTarget->isVisible() )
     {
         ExTourStep step;
         step.target      = navTarget;
         step.title       = tr( "展开/折叠导航栏" );
         step.description = tr( "点击汉堡菜单按钮，可以在“紧凑图标模式”与“完整文字展开模式”之间自由切换侧边导航栏。" );
-        step.placement   = ExTourStep::Bottom;
+        step.placement   = ExTourStep::Right;
         steps.append( step );
     }
 
@@ -1475,6 +1477,18 @@ void MainWindow::initializeNavigationView()
         m_winUINavigationView->setObjectName( QStringLiteral( "winUINavigationView" ) );
         m_winUINavigationView->setSizePolicy( QSizePolicy::Minimum, QSizePolicy::Expanding );
         ui->navigationPaneLayout->addWidget( m_winUINavigationView, 0, 0 );
+
+        connect( m_winUINavigationView,
+                 &ExWinUINavigationView::navigationExpandedChanged,
+                 this,
+                 [ this ]( bool expanded )
+                 {
+                     if ( ui->rBOnlyIcon && ui->rBIconAndText )
+                     {
+                         ui->rBOnlyIcon->setChecked( !expanded );
+                         ui->rBIconAndText->setChecked( expanded );
+                     }
+                 } );
     }
 
     m_navView = m_winUINavigationView->mainNavView();

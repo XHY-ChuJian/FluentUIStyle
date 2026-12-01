@@ -16,7 +16,7 @@
 #include <QVBoxLayout>
 
 static constexpr int kTabBarFluentIconPx = 16;
-static constexpr int kPivotTabIconPx = 22;
+static constexpr int kPivotTabIconPx = 18;
 
 static void applySectionHeadingFont(QLabel *label, int pixelSize)
 {
