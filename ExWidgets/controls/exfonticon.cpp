@@ -170,6 +170,6 @@ QFont ExFontIcon::iconFont( int pixelSize, const QString& family )
 {
     QFont font( family );
     font.setPixelSize( pixelSize );
-    font.setStyleStrategy( QFont::NoFontMerging );
+    font.setHintingPreference(QFont::PreferNoHinting);
     return font;
 }

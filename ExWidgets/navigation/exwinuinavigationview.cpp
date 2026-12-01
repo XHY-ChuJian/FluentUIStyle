@@ -3,13 +3,23 @@
 #include "exnavtreewidget.h"
 #include "exstackedwidget.h"
 
+#include <QEasingCurve>
+#include <QEvent>
 #include <QFont>
 #include <QFrame>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPen>
 #include <QSizePolicy>
 #include <QStackedWidget>
+#include <QStyleOptionToolButton>
+#include <QStylePainter>
+#include <QToolButton>
 #include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
+#include <QVariantAnimation>
 #include <QWidget>
+#include <QtMath>
 
 namespace
 {
@@ -28,15 +38,126 @@ static void setPageIndexWithAnimation(QStackedWidget *stackedWidget, int pageInd
 
     stackedWidget->setCurrentIndex(pageIndex);
 }
+
+// WinUI 3 风格手绘汉堡折叠按钮：像素对齐的三条圆头细横线 + 按下向中心微缩回弹动效
+class NavPaneToggleButton final : public QToolButton
+{
+public:
+    explicit NavPaneToggleButton(QWidget *parent = nullptr)
+        : QToolButton(parent)
+    {
+        setAutoRaise(true);
+        setCursor(Qt::PointingHandCursor);
+        setToolButtonStyle(Qt::ToolButtonIconOnly);
+
+        m_pressAnim = new QVariantAnimation(this);
+        m_pressAnim->setEasingCurve(QEasingCurve::OutCubic);
+        connect(m_pressAnim,
+                &QVariantAnimation::valueChanged,
+                this,
+                [this](const QVariant &value)
+                {
+                    m_pressProgress = value.toReal();
+                    update();
+                });
+    }
+
+protected:
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event && event->button() == Qt::LeftButton)
+            animatePress(1.0, 100);
+        QToolButton::mousePressEvent(event);
+    }
+
+    void mouseReleaseEvent(QMouseEvent *event) override
+    {
+        animatePress(0.0, 160);
+        QToolButton::mouseReleaseEvent(event);
+    }
+
+    void leaveEvent(QEvent *event) override
+    {
+        if (!isDown())
+            animatePress(0.0, 160);
+        QToolButton::leaveEvent(event);
+    }
+
+    void paintEvent(QPaintEvent *) override
+    {
+        // 先由当前 QStyle 绘制按钮背景（保留悬停/按下底色与跨样式兼容）
+        QStylePainter painter(this);
+        QStyleOptionToolButton opt;
+        initStyleOption(&opt);
+        opt.text.clear();
+        opt.icon = QIcon();
+        painter.drawComplexControl(QStyle::CC_ToolButton, opt);
+
+        // 直接复用同一个 QStylePainter 手绘三条像素对齐的圆头细横线
+        painter.setRenderHint(QPainter::Antialiasing, true);
+
+        QColor lineColor = opt.palette.color(isEnabled() ? QPalette::Active : QPalette::Disabled, QPalette::ButtonText);
+        if (isEnabled() && isDown())
+            lineColor.setAlphaF(lineColor.alphaF() * 0.72);
+
+        constexpr qreal kRestLength = 14.0;
+        constexpr qreal kPressedLength = 9.0;
+        constexpr qreal kLineGap = 5.0;
+        constexpr qreal kLineThickness = 1.15;
+
+        const qreal lineLength = kRestLength + (kPressedLength - kRestLength) * m_pressProgress;
+        const qreal centerX = width() / 2.0;
+        const qreal centerY = qFloor(height() / 2.0) + 0.5;
+        const qreal leftX = centerX - lineLength / 2.0;
+        const qreal rightX = centerX + lineLength / 2.0;
+
+        QPen pen(lineColor, kLineThickness, Qt::SolidLine, Qt::RoundCap);
+        painter.setPen(pen);
+        painter.drawLine(QPointF(leftX, centerY - kLineGap), QPointF(rightX, centerY - kLineGap));
+        painter.drawLine(QPointF(leftX, centerY), QPointF(rightX, centerY));
+        painter.drawLine(QPointF(leftX, centerY + kLineGap), QPointF(rightX, centerY + kLineGap));
+    }
+
+private:
+    void animatePress(qreal target, int durationMs)
+    {
+        if (!m_pressAnim)
+            return;
+        m_pressAnim->stop();
+        m_pressAnim->setDuration(durationMs);
+        m_pressAnim->setStartValue(m_pressProgress);
+        m_pressAnim->setEndValue(target);
+        m_pressAnim->start();
+    }
+
+    QVariantAnimation *m_pressAnim{nullptr};
+    qreal m_pressProgress{0.0};
+};
 }
 
 class ExWinUINavigationViewPrivate
 {
 public:
     QStackedWidget *stackedWidget{nullptr};
+    QToolButton *paneToggleButton{nullptr};
     ExNavTreeWidget *mainNav{nullptr};
     ExNavTreeWidget *footerNav{nullptr};
     QFrame *line{nullptr};
+    bool paneToggleButtonVisible{true};
+
+    void syncPaneToggleButton(bool expanded) const
+    {
+        if (!paneToggleButton)
+            return;
+
+        const int buttonWidth = mainNav ? mainNav->compactWidth() : 44;
+        int buttonHeight = mainNav ? mainNav->property("ItemHeight").toInt() : 38;
+        if (buttonHeight <= 0)
+            buttonHeight = 38;
+        paneToggleButton->setFixedSize(buttonWidth, buttonHeight);
+        paneToggleButton->setToolTip(expanded ? ExWinUINavigationView::tr("折叠导航")
+                                              : ExWinUINavigationView::tr("展开导航"));
+    }
 };
 
 ExWinUINavigationView::ExWinUINavigationView(QWidget *parent)
@@ -70,12 +191,22 @@ ExWinUINavigationView::ExWinUINavigationView(QWidget *parent)
     d->footerNav->setFont(mainFont);
 
     auto *mainContainer = new QWidget(this);
+    mainContainer->setAutoFillBackground(false);
+    mainContainer->setAttribute(Qt::WA_StyledBackground, false);
+
+    // 顶部内置手绘 WinUI 3 汉堡折叠按钮，与下方导航项紧凑列宽和行高对齐
+    d->paneToggleButton = new NavPaneToggleButton(mainContainer);
+    d->paneToggleButton->setObjectName(QStringLiteral("paneToggleButton"));
+
     auto *mainLayout = new QVBoxLayout(mainContainer);
     mainLayout->setContentsMargins(6, 6, 6, 0);
-    mainLayout->setSpacing(0);
-    mainLayout->addWidget(d->mainNav);
+    mainLayout->setSpacing(4);
+    mainLayout->addWidget(d->paneToggleButton, 0, Qt::AlignLeft);
+    mainLayout->addWidget(d->mainNav, 1);
 
     auto *footerContainer = new QWidget(this);
+    footerContainer->setAutoFillBackground(false);
+    footerContainer->setAttribute(Qt::WA_StyledBackground, false);
     auto *footerLayout = new QVBoxLayout(footerContainer);
     footerLayout->setContentsMargins(6, 0, 6, 6);
     footerLayout->setSpacing(0);
@@ -87,6 +218,17 @@ ExWinUINavigationView::ExWinUINavigationView(QWidget *parent)
     lay->addWidget(mainContainer, 1);
     lay->addWidget(d->line, 0);
     lay->addWidget(footerContainer, 0);
+
+    d->syncPaneToggleButton(navigationExpanded());
+    d->paneToggleButton->setVisible(d->paneToggleButtonVisible);
+
+    connect(d->paneToggleButton,
+            &QToolButton::clicked,
+            this,
+            [this]()
+            {
+                toggleNavigationExpanded(true);
+            });
 
     connect(d->mainNav,
             &QTreeWidget::currentItemChanged,
@@ -133,6 +275,30 @@ ExNavTreeWidget *ExWinUINavigationView::footerNavView() const
 {
     Q_D(const ExWinUINavigationView);
     return d->footerNav;
+}
+
+QToolButton *ExWinUINavigationView::paneToggleButton() const
+{
+    Q_D(const ExWinUINavigationView);
+    return d->paneToggleButton;
+}
+
+bool ExWinUINavigationView::isPaneToggleButtonVisible() const
+{
+    Q_D(const ExWinUINavigationView);
+    return d->paneToggleButtonVisible;
+}
+
+void ExWinUINavigationView::setPaneToggleButtonVisible(bool visible)
+{
+    Q_D(ExWinUINavigationView);
+    if (d->paneToggleButtonVisible == visible)
+        return;
+
+    d->paneToggleButtonVisible = visible;
+    if (d->paneToggleButton)
+        d->paneToggleButton->setVisible(visible);
+    emit paneToggleButtonVisibleChanged(visible);
 }
 
 void ExWinUINavigationView::setStackedWidget(QStackedWidget *stack)
@@ -194,13 +360,27 @@ int ExWinUINavigationView::selectedPageIndex() const
     return itemPage(d->footerNav ? d->footerNav->currentItem() : nullptr);
 }
 
+void ExWinUINavigationView::setNavigationExpanded(bool expanded)
+{
+    setNavigationExpanded(expanded, true);
+}
+
 void ExWinUINavigationView::setNavigationExpanded(bool expanded, bool animated)
 {
     Q_D(ExWinUINavigationView);
+    const bool wasExpanded = navigationExpanded();
     if (d->mainNav)
         d->mainNav->setNavigationExpanded(expanded, animated);
     if (d->footerNav)
         d->footerNav->setNavigationExpanded(expanded, animated);
+    d->syncPaneToggleButton(expanded);
+    if (wasExpanded != expanded)
+        emit navigationExpandedChanged(expanded);
+}
+
+void ExWinUINavigationView::toggleNavigationExpanded(bool animated)
+{
+    setNavigationExpanded(!navigationExpanded(), animated);
 }
 
 bool ExWinUINavigationView::navigationExpanded() const
