@@ -1807,15 +1807,17 @@ void FluentUI3Style::drawComplexControl( ComplexControl control,
             bool doTransition = ( state & State_On ) != ( oldState & State_On );
             if ( doTransition && ( state & State_Enabled ) )
             {
+                auto* existAnim          = qobject_cast<QNumberStyleAnimation*>( getAnimation( obj ) );
+                const qreal start        = existAnim ? existAnim->currentValue() : ( ( state & State_On ) ? 0.0 : 180.0 );
+                const qreal end          = ( state & State_On ) ? 180.0 : 0.0;
                 QNumberStyleAnimation* t = new QNumberStyleAnimation( obj );
-                qreal start              = ( state & State_On ) ? 0 : 180;
-                qreal end                = ( state & State_On ) ? 180.0 : 0.0;
                 t->setStartValue( start );
                 t->setEndValue( end );
                 t->setFrameRate( QStyleAnimation::DefaultFps );
                 t->setDuration( 300 );
+                t->setEasingCurve( QEasingCurve::InOutSine );
                 // 普通QComboBox没有收起动画，这里让收起动画快一点
-                if ( !widget->inherits( "ExComboBox" ) && !( state & State_On ) && ( oldState & State_On ) )
+                if ( widget && !widget->inherits( "ExComboBox" ) && !( state & State_On ) && ( oldState & State_On ) )
                 {
                     t->setDuration( 180 );
                 }
@@ -2105,6 +2107,13 @@ void FluentUI3Style::drawComplexControl( ComplexControl control,
                 const QBrush fillBrush = combobox->editable ? inputFillBrush( option, widget )
                                                             : controlFillBrush( &opt, ControlType::Control );
 
+                QNumberStyleAnimation* comboAnimation = qobject_cast<QNumberStyleAnimation*>( getAnimation( option->styleObject ) );
+                qreal angle                           = ( state & State_On ) ? 180.0 : 0.0;
+                if ( comboAnimation )
+                {
+                    angle = comboAnimation->currentValue();
+                }
+
                 if ( combobox->frame )
                 {
                     drawRoundedRect( painter, frameRect, Qt::NoPen, fillBrush );
@@ -2117,6 +2126,17 @@ void FluentUI3Style::drawComplexControl( ComplexControl control,
                     else
                     {
                         drawControlBorder( painter, borderRect, secondLevelRoundingRadius, option, true, false );
+
+                        // 非编辑 QComboBox 下拉展示时同步展开 2px Accent 底边线，与箭头旋转进度逐帧联动
+                        const qreal expandProgress = qBound( 0.0, angle / 180.0, 1.0 );
+                        if ( expandProgress > 0.0 )
+                        {
+                            const qreal width = borderRect.width() * expandProgress;
+                            const qreal left  = borderRect.left() + ( borderRect.width() - width ) / 2.0;
+                            const QRectF activeRect( left, borderRect.top(), width, borderRect.height() );
+                            drawRoundedUnderline(
+                                painter, activeRect, borderRect, secondLevelRoundingRadius, QPen( accentColor( option ), 2 ) );
+                        }
                     }
                 }
 
@@ -2127,16 +2147,6 @@ void FluentUI3Style::drawComplexControl( ComplexControl control,
                     f.setPixelSize( 15 );
                     painter->setFont( f );
                     painter->setPen( controlTextColor( option ) );
-                    QNumberStyleAnimation* animation = qobject_cast<QNumberStyleAnimation*>( getAnimation( option->styleObject ) );
-                    qreal angle                      = 0;
-                    if ( state & State_On )
-                    {
-                        angle = 180;
-                    }
-                    if ( animation )
-                    {
-                        angle = animation->currentValue();
-                    }
                     painter->save();
 
                     QPointF c = arrowRect.center();
