@@ -100,6 +100,8 @@
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
+#include <QTreeWidgetItemIterator>
+#include <QUrl>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -118,6 +120,7 @@
 #include "pageabout.h"
 #include "pagecolor.h"
 #include "pagedialog.h"
+#include "pagehome.h"
 #include "pageinstalledsoftware.h"
 #include "pagerangeslider.h"
 #include "pagesegoeicongallery.h"
@@ -852,6 +855,7 @@ void MainWindow::initializeComponents()
     setupAudiomaticPlayerPage();
     setupProgressRingPage();
     setupSystemResourcesPage();
+    setupHomePage();
 
     // Configure stacked widget
     ui->stackedWidget->setVerticalMode( true );
@@ -913,8 +917,13 @@ void MainWindow::initializeComponents()
     // Setup MDI area
     setupMdiArea();
 
-    // Set initial page
-    ui->stackedWidget->setCurrentIndex( 0 );
+    // Set initial page (默认停留在 WinUI 3 Gallery 首页)
+    const int initialPageIndex = m_homePage ? ui->stackedWidget->indexOf( m_homePage ) : 0;
+    ui->stackedWidget->QStackedWidget::setCurrentIndex( initialPageIndex >= 0 ? initialPageIndex : 0 );
+    if ( m_winUINavigationView && initialPageIndex >= 0 )
+    {
+        m_winUINavigationView->setSelectedPageIndex( initialPageIndex );
+    }
 
     // Setup tour guide & schedule initial startup guide
     setupGalleryTour();
@@ -1554,7 +1563,16 @@ void MainWindow::initializeNavigationView()
     m_navView = m_winUINavigationView->mainNavView();
 
     m_mainNavItems.clear();
-    QTreeWidgetItem* basicControlsItem = m_winUINavigationView->addNavigationItem( tr( "基础控件" ), 0, QStringLiteral( "\uE80F" ) );
+    if ( m_homePage )
+    {
+        const int homePageIndex = ui->stackedWidget->indexOf( m_homePage );
+        if ( homePageIndex >= 0 )
+        {
+            m_mainNavItems.push_back( m_winUINavigationView->addNavigationItem( tr( "首页" ), homePageIndex, SegoeIcon::Home ) );
+        }
+    }
+    QTreeWidgetItem* basicControlsItem =
+        m_winUINavigationView->addNavigationItem( tr( "基础控件" ), 0, QStringLiteral( "\uE73A" ) );
     m_mainNavItems.push_back( basicControlsItem );
     m_mainNavItems.push_back( m_winUINavigationView->addNavigationItem( tr( "表格控件" ), 1, QStringLiteral( "\uE99A" ) ) );
     m_mainNavItems.push_back( m_winUINavigationView->addNavigationItem( tr( "列表控件" ), 2, QStringLiteral( "\uE71D" ) ) );
@@ -1721,6 +1739,162 @@ void MainWindow::setupMdiArea()
     QVBoxLayout* layout = new QVBoxLayout( ui->page_5 );
     layout->addWidget( switchViewBtn );
     layout->addWidget( mdiArea );
+}
+
+void MainWindow::setupHomePage()
+{
+    if ( !ui->stackedWidget )
+    {
+        return;
+    }
+
+    m_homePage = new PageHome( ui->stackedWidget );
+    m_homePage->setObjectName( QStringLiteral( "pageHome" ) );
+    ui->stackedWidget->addWidget( m_homePage );
+
+    auto indexByObjectName = [ this ]( const QString& objectName ) -> int
+    {
+        if ( QWidget* page = ui->stackedWidget->findChild<QWidget*>( objectName ) )
+        {
+            return ui->stackedWidget->indexOf( page );
+        }
+        return -1;
+    };
+
+    const int basicIndex       = 0;
+    const int tabIndex         = 4;
+    const int changelogIndex   = indexByObjectName( QStringLiteral( "pageChangelogTimeline" ) );
+    const int colorPickerIndex = indexByObjectName( QStringLiteral( "pageColorPicker" ) );
+    const int radialGaugeIndex = indexByObjectName( QStringLiteral( "pageExRadialGauge" ) );
+    const int feedbackIndex    = indexByObjectName( QStringLiteral( "pageExFeedback" ) );
+    const int navHintIndex     = indexByObjectName( QStringLiteral( "pageExNavigationHint" ) );
+    const int carouselIndex    = indexByObjectName( QStringLiteral( "pageExCarousel" ) );
+    const int audiomaticIndex  = m_audiomaticPlayerPage ? ui->stackedWidget->indexOf( m_audiomaticPlayerPage ) : -1;
+
+    // 1. 顶部 3D 丝绸波浪 Hero 横幅上的 3 张核心快捷卡片
+    QList<PageHome::HeroLinkItem> heroLinks;
+    heroLinks.push_back( { QStringLiteral( "FluentUI3 GitHub" ),
+                           tr( "浏览 FluentUI3Style 与 ExWidgets 源码、提交 Issue 或参与贡献。" ),
+                           QStringLiteral( ":/images/home/hero_github.png" ),
+                           -1,
+                           QUrl( QStringLiteral( "https://github.com/XHY-ChuJian/FluentUIStyle" ) ),
+                           true } );
+    heroLinks.push_back( { tr( "使用指南" ),
+                           tr( "了解 CMake 集成、样式插件加载与动态属性配置方式。" ),
+                           QStringLiteral( ":/images/home/hero_winui.png" ),
+                           -1,
+                           QUrl( QStringLiteral( "https://github.com/XHY-ChuJian/FluentUIStyle/blob/master/USAGE.md" ) ),
+                           false } );
+    heroLinks.push_back( { tr( "更新日志" ),
+                           tr( "查看近期新增控件、样式打磨与版本迭代记录。" ),
+                           QStringLiteral( ":/images/home/hero_toolkit.png" ),
+                           changelogIndex >= 0 ? changelogIndex : basicIndex,
+                           QUrl(),
+                           false } );
+    m_homePage->setHeroLinks( heroLinks );
+
+    auto addSampleIfValid = []( QList<PageHome::SampleCardItem>& list,
+                                const QString& title,
+                                const QString& desc,
+                                const QString& iconPath,
+                                int pageIndex )
+    {
+        if ( pageIndex >= 0 )
+        {
+            list.push_back( { title, desc, iconPath, pageIndex } );
+        }
+    };
+
+    // 2. 下方两排精简关键卡片：最近新增（4 张）
+    QList<PageHome::SampleCardItem> recentlyAdded;
+    addSampleIfValid( recentlyAdded,
+                      tr( "轮播图" ),
+                      tr( "支持图片与任意自定义控件卡片的平滑轮播与自动播放。" ),
+                      QStringLiteral( ":/images/home/icon_flipview.png" ),
+                      carouselIndex );
+    addSampleIfValid( recentlyAdded,
+                      tr( "面包屑与引导" ),
+                      tr( "层级面包屑导航、教学气泡与全屏聚光灯漫游向导。" ),
+                      QStringLiteral( ":/images/home/icon_breadcrumb.png" ),
+                      navHintIndex );
+    addSampleIfValid( recentlyAdded,
+                      tr( "信息栏与折叠卡" ),
+                      tr( "内嵌/悬浮状态通知条及带平滑动画的 WinUI 3 折叠面板。" ),
+                      QStringLiteral( ":/images/home/icon_infobar.png" ),
+                      feedbackIndex );
+    addSampleIfValid( recentlyAdded,
+                      tr( "颜色选择器" ),
+                      tr( "色域光谱、调色板、Alpha 透明度通道与拾色飞层组件。" ),
+                      QStringLiteral( ":/images/home/icon_colorpicker.png" ),
+                      colorPickerIndex );
+
+    // 3. 最近更新（4 张）
+    QList<PageHome::SampleCardItem> recentlyUpdated;
+    addSampleIfValid( recentlyUpdated,
+                      tr( "基础控件" ),
+                      tr( "按钮、开关、输入框、下拉框与滑块的 WinUI 3 样式与动效。" ),
+                      QStringLiteral( ":/images/home/icon_button.png" ),
+                      basicIndex );
+    addSampleIfValid( recentlyUpdated,
+                      tr( "导航与选项卡" ),
+                      tr( "Pivot、Segmented、Pill、Capsule 与垂直导航栏切换动效。" ),
+                      QStringLiteral( ":/images/home/icon_tabview.png" ),
+                      tabIndex );
+    addSampleIfValid( recentlyUpdated,
+                      tr( "径向仪表盘" ),
+                      tr( "支持彩色区间、渐变扫掠扇形、多指针与交互拖拽的仪表盘。" ),
+                      QStringLiteral( ":/images/home/icon_progressring.png" ),
+                      radialGaugeIndex );
+#if QT_VERSION >= QT_VERSION_CHECK( 6, 0, 0 ) && !defined( Q_OS_ANDROID )
+    addSampleIfValid( recentlyUpdated,
+                      tr( "音乐播放器" ),
+                      tr( "集成实时 2048 点 FFT 频谱与平滑滚动歌词的媒体界面。" ),
+                      QStringLiteral( ":/images/home/icon_sound.png" ),
+                      audiomaticIndex );
+#else
+    addSampleIfValid( recentlyUpdated,
+                      tr( "音频频谱" ),
+                      tr( "基于 KissFFT 与物理重力回落模型的实时音频频谱可视化。" ),
+                      QStringLiteral( ":/images/home/icon_sound.png" ),
+                      audiomaticIndex );
+#endif
+
+    m_homePage->setSampleSections( recentlyAdded, recentlyUpdated );
+    connect( m_homePage, &PageHome::navigateRequested, this, &MainWindow::navigateToPage );
+}
+
+void MainWindow::navigateToPage( int pageIndex )
+{
+    if ( !ui->stackedWidget || pageIndex < 0 || pageIndex >= ui->stackedWidget->count() )
+    {
+        return;
+    }
+
+    if ( m_winUINavigationView )
+    {
+        // 若目标项位于折叠的分组树（如 ExWidgets）下，先自动展开其所有父节点再高亮
+        if ( ExNavTreeWidget* mainNav = m_winUINavigationView->mainNavView() )
+        {
+            for ( QTreeWidgetItemIterator it( mainNav ); *it; ++it )
+            {
+                if ( ( *it )->data( 0, Qt::UserRole ).toInt() == pageIndex )
+                {
+                    for ( QTreeWidgetItem* p = ( *it )->parent(); p; p = p->parent() )
+                    {
+                        p->setExpanded( true );
+                    }
+                    break;
+                }
+            }
+        }
+
+        if ( m_winUINavigationView->setSelectedPageIndex( pageIndex ) )
+        {
+            return;
+        }
+    }
+
+    ui->stackedWidget->setCurrentIndex( pageIndex );
 }
 
 void MainWindow::setupSegoeIconGalleryPage()

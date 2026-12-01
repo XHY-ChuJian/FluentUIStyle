@@ -5,6 +5,19 @@
         <file>images/background.svg</file>
         <file>images/bg3.png</file>
         <file>images/bg2.png</file>
+        <file>images/home_banner_light.jpg</file>
+        <file>images/home_banner_dark.jpg</file>
+        <file>images/home/hero_github.png</file>
+        <file>images/home/hero_winui.png</file>
+        <file>images/home/hero_toolkit.png</file>
+        <file>images/home/icon_flipview.png</file>
+        <file>images/home/icon_breadcrumb.png</file>
+        <file>images/home/icon_infobar.png</file>
+        <file>images/home/icon_colorpicker.png</file>
+        <file>images/home/icon_button.png</file>
+        <file>images/home/icon_tabview.png</file>
+        <file>images/home/icon_progressring.png</file>
+        <file>images/home/icon_sound.png</file>
         <file>images/carousel_1.jpg</file>
         <file>images/carousel_2.jpg</file>
         <file>images/carousel_3.jpg</file>

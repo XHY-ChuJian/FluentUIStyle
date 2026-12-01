@@ -14,6 +14,7 @@ class ExWinUINavigationView;
 class ExStackedWidget;
 class ExComboBox;
 class QTreeWidgetItem;
+class PageHome;
 class PageTab;
 class PageInstalledSoftware;
 class ExTour;
@@ -87,6 +88,8 @@ private:
     void setupButtonsAndIcons();
     void setupAccentColorWidget();
     void setupMdiArea();
+    void setupHomePage();
+    void navigateToPage(int pageIndex);
     void setupSegoeIconGalleryPage();
     void setupProgressRingPage();
     void setupAboutPage();
@@ -138,6 +141,7 @@ private:
     FluentWindowFrame *m_windowFrame{nullptr};
 #endif
 
+    PageHome *m_homePage{nullptr};
     PageTab *m_tabShowcaseWidget{nullptr};
     PageInstalledSoftware *m_installedSoftwareTable{nullptr};
     QFrame *m_audiomaticPlayerPage{nullptr};
