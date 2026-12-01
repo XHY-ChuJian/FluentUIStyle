@@ -1761,106 +1761,103 @@ void MainWindow::setupHomePage()
         return -1;
     };
 
+    PageHome::PageLinks links;
+    links.githubUrl                = QUrl( QStringLiteral( "https://github.com/XHY-ChuJian/FluentUIStyle" ) );
+    links.guideUrl                 = QUrl( QStringLiteral( "https://github.com/XHY-ChuJian/FluentUIStyle/blob/master/USAGE.md" ) );
+    links.changelogPageIndex       = indexByObjectName( QStringLiteral( "pageChangelogTimeline" ) );
+    links.settingsPageIndex        = 6;
+    links.systemResourcesPageIndex = indexByObjectName( QStringLiteral( "pageSystemResources" ) );
+    m_homePage->setPageLinks( links );
+
+    // 底部 1 排 4 张精选模块官方 3D 图标卡
     const int basicIndex       = 0;
-    const int tabIndex         = 4;
-    const int changelogIndex   = indexByObjectName( QStringLiteral( "pageChangelogTimeline" ) );
-    const int colorPickerIndex = indexByObjectName( QStringLiteral( "pageColorPicker" ) );
-    const int radialGaugeIndex = indexByObjectName( QStringLiteral( "pageExRadialGauge" ) );
-    const int feedbackIndex    = indexByObjectName( QStringLiteral( "pageExFeedback" ) );
-    const int navHintIndex     = indexByObjectName( QStringLiteral( "pageExNavigationHint" ) );
     const int carouselIndex    = indexByObjectName( QStringLiteral( "pageExCarousel" ) );
+    const int colorPickerIndex = indexByObjectName( QStringLiteral( "pageColorPicker" ) );
     const int audiomaticIndex  = m_audiomaticPlayerPage ? ui->stackedWidget->indexOf( m_audiomaticPlayerPage ) : -1;
 
-    // 1. 顶部 3D 丝绸波浪 Hero 横幅上的 3 张核心快捷卡片
-    QList<PageHome::HeroLinkItem> heroLinks;
-    heroLinks.push_back( { QStringLiteral( "FluentUI3 GitHub" ),
-                           tr( "浏览 FluentUI3Style 与 ExWidgets 源码、提交 Issue 或参与贡献。" ),
-                           QStringLiteral( ":/images/home/hero_github.png" ),
-                           -1,
-                           QUrl( QStringLiteral( "https://github.com/XHY-ChuJian/FluentUIStyle" ) ),
-                           true } );
-    heroLinks.push_back( { tr( "使用指南" ),
-                           tr( "了解 CMake 集成、样式插件加载与动态属性配置方式。" ),
-                           QStringLiteral( ":/images/home/hero_winui.png" ),
-                           -1,
-                           QUrl( QStringLiteral( "https://github.com/XHY-ChuJian/FluentUIStyle/blob/master/USAGE.md" ) ),
-                           false } );
-    heroLinks.push_back( { tr( "更新日志" ),
-                           tr( "查看近期新增控件、样式打磨与版本迭代记录。" ),
-                           QStringLiteral( ":/images/home/hero_toolkit.png" ),
-                           changelogIndex >= 0 ? changelogIndex : basicIndex,
-                           QUrl(),
-                           false } );
-    m_homePage->setHeroLinks( heroLinks );
-
-    auto addSampleIfValid = []( QList<PageHome::SampleCardItem>& list,
-                                const QString& title,
-                                const QString& desc,
-                                const QString& iconPath,
-                                int pageIndex )
+    QList<PageHome::FeaturedCardItem> featured;
+    auto addFeaturedIfValid = []( QList<PageHome::FeaturedCardItem>& list,
+                                  const QString& title,
+                                  const QString& desc,
+                                  const QString& iconPath,
+                                  int pageIndex )
     {
         if ( pageIndex >= 0 )
         {
             list.push_back( { title, desc, iconPath, pageIndex } );
         }
     };
-
-    // 2. 下方两排精简关键卡片：最近新增（4 张）
-    QList<PageHome::SampleCardItem> recentlyAdded;
-    addSampleIfValid( recentlyAdded,
-                      tr( "轮播图" ),
-                      tr( "支持图片与任意自定义控件卡片的平滑轮播与自动播放。" ),
-                      QStringLiteral( ":/images/home/icon_flipview.png" ),
-                      carouselIndex );
-    addSampleIfValid( recentlyAdded,
-                      tr( "面包屑与引导" ),
-                      tr( "层级面包屑导航、教学气泡与全屏聚光灯漫游向导。" ),
-                      QStringLiteral( ":/images/home/icon_breadcrumb.png" ),
-                      navHintIndex );
-    addSampleIfValid( recentlyAdded,
-                      tr( "信息栏与折叠卡" ),
-                      tr( "内嵌/悬浮状态通知条及带平滑动画的 WinUI 3 折叠面板。" ),
-                      QStringLiteral( ":/images/home/icon_infobar.png" ),
-                      feedbackIndex );
-    addSampleIfValid( recentlyAdded,
-                      tr( "颜色选择器" ),
-                      tr( "色域光谱、调色板、Alpha 透明度通道与拾色飞层组件。" ),
-                      QStringLiteral( ":/images/home/icon_colorpicker.png" ),
-                      colorPickerIndex );
-
-    // 3. 最近更新（4 张）
-    QList<PageHome::SampleCardItem> recentlyUpdated;
-    addSampleIfValid( recentlyUpdated,
-                      tr( "基础控件" ),
-                      tr( "按钮、开关、输入框、下拉框与滑块的 WinUI 3 样式与动效。" ),
-                      QStringLiteral( ":/images/home/icon_button.png" ),
-                      basicIndex );
-    addSampleIfValid( recentlyUpdated,
-                      tr( "导航与选项卡" ),
-                      tr( "Pivot、Segmented、Pill、Capsule 与垂直导航栏切换动效。" ),
-                      QStringLiteral( ":/images/home/icon_tabview.png" ),
-                      tabIndex );
-    addSampleIfValid( recentlyUpdated,
-                      tr( "径向仪表盘" ),
-                      tr( "支持彩色区间、渐变扫掠扇形、多指针与交互拖拽的仪表盘。" ),
-                      QStringLiteral( ":/images/home/icon_progressring.png" ),
-                      radialGaugeIndex );
+    addFeaturedIfValid( featured,
+                        tr( "基础控件" ),
+                        tr( "按钮、开关、输入框、下拉框与滑块的 WinUI 3 原生样式。" ),
+                        QStringLiteral( ":/images/home/icon_button.png" ),
+                        basicIndex );
+    addFeaturedIfValid( featured,
+                        tr( "轮播图" ),
+                        tr( "支持图片与任意自定义控件卡片的平滑轮播与自动播放。" ),
+                        QStringLiteral( ":/images/home/icon_flipview.png" ),
+                        carouselIndex );
+    addFeaturedIfValid( featured,
+                        tr( "颜色选择器" ),
+                        tr( "色域光谱、调色板、Alpha 透明度通道与拾色飞层组件。" ),
+                        QStringLiteral( ":/images/home/icon_colorpicker.png" ),
+                        colorPickerIndex );
 #if QT_VERSION >= QT_VERSION_CHECK( 6, 0, 0 ) && !defined( Q_OS_ANDROID )
-    addSampleIfValid( recentlyUpdated,
-                      tr( "音乐播放器" ),
-                      tr( "集成实时 2048 点 FFT 频谱与平滑滚动歌词的媒体界面。" ),
-                      QStringLiteral( ":/images/home/icon_sound.png" ),
-                      audiomaticIndex );
+    addFeaturedIfValid( featured,
+                        tr( "音乐播放器" ),
+                        tr( "集成实时 2048 点 FFT 频谱与平滑滚动歌词的媒体界面。" ),
+                        QStringLiteral( ":/images/home/icon_sound.png" ),
+                        audiomaticIndex );
 #else
-    addSampleIfValid( recentlyUpdated,
-                      tr( "音频频谱" ),
-                      tr( "基于 KissFFT 与物理重力回落模型的实时音频频谱可视化。" ),
-                      QStringLiteral( ":/images/home/icon_sound.png" ),
-                      audiomaticIndex );
+    addFeaturedIfValid( featured,
+                        tr( "音频频谱" ),
+                        tr( "基于 KissFFT 与物理重力回落模型的实时音频频谱可视化。" ),
+                        QStringLiteral( ":/images/home/icon_sound.png" ),
+                        audiomaticIndex );
 #endif
+    m_homePage->setFeaturedCards( featured );
 
-    m_homePage->setSampleSections( recentlyAdded, recentlyUpdated );
     connect( m_homePage, &PageHome::navigateRequested, this, &MainWindow::navigateToPage );
+    connect( m_homePage,
+             &PageHome::themeChangeRequested,
+             this,
+             [ this ]( bool dark ) { applyThemeIndex( dark ? 1 : 0 ); } );
+    connect( m_homePage,
+             &PageHome::backgroundModeChangeRequested,
+             this,
+             [ this ]( int mode )
+             {
+                 const int clamped = qBound( 0, mode, 2 );
+                 if ( m_tabBarWidgetBg && clamped < m_tabBarWidgetBg->count() )
+                 {
+                     m_tabBarWidgetBg->setCurrentIndex( clamped );
+                 }
+                 else
+                 {
+                     applyWidgetBgMode( static_cast<WidgetBgMode>( clamped ) );
+                 }
+             } );
+    connect( m_homePage,
+             &PageHome::accentColorChangeRequested,
+             this,
+             [ this ]( const QColor& color )
+             {
+                 applyAccentColor( color );
+                 if ( ui->widgetAccentColor )
+                 {
+                     const auto btns = ui->widgetAccentColor->findChildren<QPushButton*>();
+                     for ( QPushButton* btn : btns )
+                     {
+                         const QColor btnColor = btn->property( "accentColorValue" ).value<QColor>();
+                         const bool match =
+                             ( !color.isValid() && !btnColor.isValid() )
+                             || ( color.isValid() && btnColor.isValid()
+                                  && color.name( QColor::HexRgb ).compare( btnColor.name( QColor::HexRgb ), Qt::CaseInsensitive ) == 0 );
+                         btn->setChecked( match );
+                         btn->setText( match ? QString::fromUtf16( u"\uE73E" ) : QString() );
+                     }
+                 }
+             } );
 }
 
 void MainWindow::navigateToPage( int pageIndex )
@@ -2660,6 +2657,7 @@ void MainWindow::setupAccentColorWidget()
         btn->setFixedSize( 40, 40 );
         btn->setCheckable( true );
         btn->setFont( iconFont );
+        btn->setProperty( "accentColorValue", color );
         btnGroup->addButton( btn, i );
 
         QColor bgColor = color.isValid() ? color : QColor( "#0078D4" );
