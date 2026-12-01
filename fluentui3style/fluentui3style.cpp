@@ -1150,9 +1150,14 @@ private:
     QPainter* m_painter;
 };
 
-static void drawRoundedUnderline( QPainter* painter, const QRectF& shapeRect, const QRectF& frameRect, qreal radius, const QPen& pen )
+static void drawRoundedUnderline( QPainter* painter,
+                                  const QRectF& activeRect,
+                                  const QRectF& frameRect,
+                                  qreal radius,
+                                  const QColor& color,
+                                  qreal height )
 {
-    if ( !frameRect.isValid() || shapeRect.width() <= 0.0 )
+    if ( !frameRect.isValid() || activeRect.width() <= 0.0 || height <= 0.0 )
     {
         return;
     }
@@ -1160,8 +1165,7 @@ static void drawRoundedUnderline( QPainter* painter, const QRectF& shapeRect, co
     PainterStateGuard guard( painter );
     painter->setRenderHint( QPainter::Antialiasing );
 
-    // 1px 外框的实际外轮廓与圆角半径；用外轮廓路径裁剪，确保加粗底边线不会向外溢出边框
-    const qreal penWidth    = pen.widthF() > 0.0 ? pen.widthF() : 1.0;
+    // 按 1px 外框的实际外轮廓做圆角裁剪，保证任意高度的底边色带都不溢出边框
     const QRectF outerRect  = frameRect.adjusted( -0.5, -0.5, 0.5, 0.5 );
     const qreal outerRadius = radius + 0.5;
 
@@ -1169,24 +1173,10 @@ static void drawRoundedUnderline( QPainter* painter, const QRectF& shapeRect, co
     outerPath.addRoundedRect( outerRect, outerRadius, outerRadius );
     painter->setClipPath( outerPath, Qt::IntersectClip );
 
-    // 水平裁剪区间：稳态覆盖完整外框，聚焦动画期间按 shapeRect 从中心平滑展开
-    const qreal clipLeft  = shapeRect.left() <= frameRect.left() ? outerRect.left() : shapeRect.left();
-    const qreal clipRight = shapeRect.right() >= frameRect.right() ? outerRect.right() : shapeRect.right();
-    const QRectF underlineClip( clipLeft, outerRect.bottom() - penWidth, clipRight - clipLeft, penWidth );
-    painter->setClipRect( underlineClip, Qt::IntersectClip );
-
-    // 线宽大于 1px 时向内收半个额外线宽，使外沿与 1px 整体边框严丝合缝并向内加粗
-    const qreal inset        = qMax( 0.0, ( penWidth - 1.0 ) / 2.0 );
-    const QRectF strokeRect  = frameRect.adjusted( inset, inset, -inset, -inset );
-    const qreal strokeRadius = qMax( 0.0, radius - inset );
-    if ( !strokeRect.isValid() )
-    {
-        return;
-    }
-
-    painter->setPen( pen );
-    painter->setBrush( Qt::NoBrush );
-    painter->drawRoundedRect( strokeRect, strokeRadius, strokeRadius );
+    // 水平区间：稳态覆盖完整外框，聚焦/展开动画期间按 activeRect 从中心平滑展开
+    const qreal left  = activeRect.left() <= frameRect.left() ? outerRect.left() : activeRect.left();
+    const qreal right = activeRect.right() >= frameRect.right() ? outerRect.right() : activeRect.right();
+    painter->fillRect( QRectF( left, outerRect.bottom() - height, right - left, height ), color );
 }
 
 static void drawRoundedBorderSurface( QPainter* painter, const QRectF& rect, qreal radius, const QBrush& background, const QBrush& border )
@@ -2135,7 +2125,7 @@ void FluentUI3Style::drawComplexControl( ComplexControl control,
                             const qreal left  = borderRect.left() + ( borderRect.width() - width ) / 2.0;
                             const QRectF activeRect( left, borderRect.top(), width, borderRect.height() );
                             drawRoundedUnderline(
-                                painter, activeRect, borderRect, secondLevelRoundingRadius, QPen( accentColor( option ), 2 ) );
+                                painter, activeRect, borderRect, secondLevelRoundingRadius, accentColor( option ), 2.0 );
                         }
                     }
                 }
@@ -8835,7 +8825,7 @@ void FluentUI3Style::drawInputUnderline( QPainter* painter,
     // 失焦稳态与动画未完全展开时，先绘制 1px 默认深灰底边作为底衬
     if ( focusProgress < 1.0 )
     {
-        drawRoundedUnderline( painter, rect, rect, roundingRadius, QPen( winUI3Color( inputStrokeBottomDefault ), 1 ) );
+        drawRoundedUnderline( painter, rect, rect, roundingRadius, winUI3Color( inputStrokeBottomDefault ), 1.0 );
     }
 
     // 获焦或动画过程中，从中心按进度展开 2px Accent 底边
@@ -8844,7 +8834,7 @@ void FluentUI3Style::drawInputUnderline( QPainter* painter,
         const qreal width = rect.width() * focusProgress;
         const qreal left  = rect.left() + ( rect.width() - width ) / 2.0;
         const QRectF activeRect( left, rect.top(), width, rect.height() );
-        drawRoundedUnderline( painter, activeRect, rect, roundingRadius, QPen( accentColor( option ), 2 ) );
+        drawRoundedUnderline( painter, activeRect, rect, roundingRadius, accentColor( option ), 2 );
     }
 }
 
