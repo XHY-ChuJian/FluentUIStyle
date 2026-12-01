@@ -78,8 +78,10 @@
 #    include "palettemanager.h"
 #endif
 
-static constexpr int selectionIndicatorWidth  = 2;
-static constexpr int selectionIndicatorRadius = 2;
+static constexpr int selectionIndicatorWidth     = 2;
+static constexpr int selectionIndicatorRadius    = 2;
+static constexpr qreal inputUnderlineDefaultHeight = 1.0;  // 输入控件未获焦时底部默认深灰线高度
+static constexpr qreal inputUnderlineFocusedHeight = 2;  // 输入控件获焦 / 下拉框展开时底部 Accent 线高度
 static constexpr int topLevelRoundingRadius   = 6;       // Radius for toplevel items like popups for round corners
 static int secondLevelRoundingRadius          = 4;       // Radius for second level items like hovered menu item round corners
 static constexpr int contentItemHMargin       = 4;       // margin between content items (e.g. text and icon)
@@ -2124,8 +2126,12 @@ void FluentUI3Style::drawComplexControl( ComplexControl control,
                             const qreal width = borderRect.width() * expandProgress;
                             const qreal left  = borderRect.left() + ( borderRect.width() - width ) / 2.0;
                             const QRectF activeRect( left, borderRect.top(), width, borderRect.height() );
-                            drawRoundedUnderline(
-                                painter, activeRect, borderRect, secondLevelRoundingRadius, accentColor( option ), 2.0 );
+                            drawRoundedUnderline( painter,
+                                                  activeRect,
+                                                  borderRect,
+                                                  secondLevelRoundingRadius,
+                                                  accentColor( option ),
+                                                  inputUnderlineFocusedHeight );
                         }
                     }
                 }
@@ -3463,22 +3469,72 @@ void FluentUI3Style::drawPrimitive( PrimitiveElement element, const QStyleOption
             break;
         }
 #endif
+        case PE_IndicatorToolBarHandle :
+        {
+            PainterStateGuard guard( painter );
+            painter->setRenderHint( QPainter::Antialiasing, true );
+
+            const QRectF rect = QRectF( option->rect );
+            if ( !rect.isValid() )
+            {
+                return;
+            }
+
+            const bool isHorizontal = option->state & State_Horizontal;
+            const QColor dotColor   = highContrastTheme ? option->palette.color( QPalette::WindowText )
+                                                        : winUI3Color( textSecondary );
+
+            constexpr qreal kDotRadius = 1.0;
+            constexpr qreal kDotStep   = 4.0;
+            const qreal majorSpan      = isHorizontal ? rect.height() : rect.width();
+            const int dotCount         = qBound( 2, int( ( majorSpan - 8.0 ) / kDotStep ) + 1, 5 );
+            const qreal totalSpan      = ( dotCount - 1 ) * kDotStep;
+            const QPointF center       = rect.center();
+
+            painter->setPen( Qt::NoPen );
+            painter->setBrush( dotColor );
+            for ( int i = 0; i < dotCount; ++i )
+            {
+                const qreal offset = -totalSpan / 2.0 + i * kDotStep;
+                const QPointF pos  = isHorizontal
+                                         ? QPointF( center.x(), center.y() + offset )
+                                         : QPointF( center.x() + offset, center.y() );
+                painter->drawEllipse( pos, kDotRadius, kDotRadius );
+            }
+            return;
+        }
         case PE_IndicatorToolBarSeparator :
         {
-            QPen pen   = painter->pen();
-            int margin = 3;
-            painter->setPen( winUI3Color( dividerStrokeDefault ) );
+            PainterStateGuard guard( painter );
+            painter->setRenderHint( QPainter::Antialiasing, true );
+
+            const QRectF rect = QRectF( option->rect );
+            if ( !rect.isValid() )
+            {
+                return;
+            }
+
+            const QColor sepColor = highContrastTheme ? option->palette.color( QPalette::WindowText )
+                                                      : winUI3Color( frameColorStrongDisabled );
+            painter->setPen( QPen( sepColor, 1.0 ) );
             if ( option->state & State_Horizontal )
             {
-                int x1 = option->rect.center().x();
-                painter->drawLine( QPoint( x1, option->rect.top() + margin ), QPoint( x1, option->rect.bottom() - margin ) );
+                const qreal x      = qFloor( rect.center().x() ) + 0.5;
+                const qreal margin = qMax<qreal>( 6.0, rect.height() * 0.22 );
+                if ( rect.bottom() - margin > rect.top() + margin )
+                {
+                    painter->drawLine( QPointF( x, rect.top() + margin ), QPointF( x, rect.bottom() - margin ) );
+                }
             }
             else
             {
-                int y1 = option->rect.center().y();
-                painter->drawLine( QPoint( option->rect.left() + margin, y1 ), QPoint( option->rect.right() - margin, y1 ) );
+                const qreal y      = qFloor( rect.center().y() ) + 0.5;
+                const qreal margin = qMax<qreal>( 6.0, rect.width() * 0.22 );
+                if ( rect.right() - margin > rect.left() + margin )
+                {
+                    painter->drawLine( QPointF( rect.left() + margin, y ), QPointF( rect.right() - margin, y ) );
+                }
             }
-            painter->setPen( pen );
             return;
         }
         default :
@@ -8822,19 +8878,20 @@ void FluentUI3Style::drawInputUnderline( QPainter* painter,
         }
     }
 
-    // 失焦稳态与动画未完全展开时，先绘制 1px 默认深灰底边作为底衬
+    // 失焦稳态与动画未完全展开时，先绘制默认深灰底边作为底衬
     if ( focusProgress < 1.0 )
     {
-        drawRoundedUnderline( painter, rect, rect, roundingRadius, winUI3Color( inputStrokeBottomDefault ), 1.0 );
+        drawRoundedUnderline(
+            painter, rect, rect, roundingRadius, winUI3Color( inputStrokeBottomDefault ), inputUnderlineDefaultHeight );
     }
 
-    // 获焦或动画过程中，从中心按进度展开 2px Accent 底边
+    // 获焦或动画过程中，从中心按进度展开 Accent 底边
     if ( focusProgress > 0.0 )
     {
         const qreal width = rect.width() * focusProgress;
         const qreal left  = rect.left() + ( rect.width() - width ) / 2.0;
         const QRectF activeRect( left, rect.top(), width, rect.height() );
-        drawRoundedUnderline( painter, activeRect, rect, roundingRadius, accentColor( option ), 2 );
+        drawRoundedUnderline( painter, activeRect, rect, roundingRadius, accentColor( option ), inputUnderlineFocusedHeight );
     }
 }
 
