@@ -324,20 +324,6 @@ static bool segmentedBoolProperty( const QWidget* widget, const char* name, bool
     return v.isValid() ? v.toBool() : fallback;
 }
 
-/// 将半透明的 Fluent 颜色与底色预合成，返回完全不透明的颜色。
-/// 用于 input 控件作为 delegate editor 时，防止半透明背景透底。
-static QColor resolveOpaque( const QColor& fluentColor, const QColor& base )
-{
-    if ( fluentColor.alpha() == 255 )
-    {
-        return fluentColor;
-    }
-    const double a = fluentColor.alphaF();
-    return QColor( qRound( base.red() * ( 1.0 - a ) + fluentColor.red() * a ),
-                   qRound( base.green() * ( 1.0 - a ) + fluentColor.green() * a ),
-                   qRound( base.blue() * ( 1.0 - a ) + fluentColor.blue() * a ) );
-}
-
 QStyleAnimation* getAnimationEx( QObject* target, const QByteArray& key );
 void startAnimationEx( QStyleAnimation* animation, QObject* target, const QByteArray& key );
 
@@ -1166,12 +1152,41 @@ private:
 
 static void drawRoundedUnderline( QPainter* painter, const QRectF& shapeRect, const QRectF& frameRect, qreal radius, const QPen& pen )
 {
+    if ( !frameRect.isValid() || shapeRect.width() <= 0.0 )
+    {
+        return;
+    }
+
     PainterStateGuard guard( painter );
-    const QRectF underlineClip( frameRect.left(), frameRect.bottom() - 1.0, frameRect.width(), 3.0 );
+    painter->setRenderHint( QPainter::Antialiasing );
+
+    // 1px 外框的实际外轮廓与圆角半径；用外轮廓路径裁剪，确保加粗底边线不会向外溢出边框
+    const qreal penWidth    = pen.widthF() > 0.0 ? pen.widthF() : 1.0;
+    const QRectF outerRect  = frameRect.adjusted( -0.5, -0.5, 0.5, 0.5 );
+    const qreal outerRadius = radius + 0.5;
+
+    QPainterPath outerPath;
+    outerPath.addRoundedRect( outerRect, outerRadius, outerRadius );
+    painter->setClipPath( outerPath, Qt::IntersectClip );
+
+    // 水平裁剪区间：稳态覆盖完整外框，聚焦动画期间按 shapeRect 从中心平滑展开
+    const qreal clipLeft  = shapeRect.left() <= frameRect.left() ? outerRect.left() : shapeRect.left();
+    const qreal clipRight = shapeRect.right() >= frameRect.right() ? outerRect.right() : shapeRect.right();
+    const QRectF underlineClip( clipLeft, outerRect.bottom() - penWidth, clipRight - clipLeft, penWidth );
     painter->setClipRect( underlineClip, Qt::IntersectClip );
+
+    // 线宽大于 1px 时向内收半个额外线宽，使外沿与 1px 整体边框严丝合缝并向内加粗
+    const qreal inset        = qMax( 0.0, ( penWidth - 1.0 ) / 2.0 );
+    const QRectF strokeRect  = frameRect.adjusted( inset, inset, -inset, -inset );
+    const qreal strokeRadius = qMax( 0.0, radius - inset );
+    if ( !strokeRect.isValid() )
+    {
+        return;
+    }
+
     painter->setPen( pen );
     painter->setBrush( Qt::NoBrush );
-    painter->drawRoundedRect( shapeRect, radius, radius );
+    painter->drawRoundedRect( strokeRect, strokeRadius, strokeRadius );
 }
 
 static void drawRoundedBorderSurface( QPainter* painter, const QRectF& rect, qreal radius, const QBrush& background, const QBrush& border )
@@ -1853,8 +1868,7 @@ void FluentUI3Style::drawComplexControl( ComplexControl control,
                             }
                             return fillControlDefault;
                         }();
-                        const QColor bg = resolveOpaque( winUI3Color( fillColor ), sb->palette.base().color() );
-                        drawRoundedRect( cp.painter(), frameRect, Qt::NoPen, bg );
+                        drawRoundedRect( cp.painter(), frameRect, Qt::NoPen, winUI3Color( fillColor ) );
 
                         proxy()->drawPrimitive( PE_FrameLineEdit, &panel, cp.painter(), widget );
                     }
@@ -1908,10 +1922,7 @@ void FluentUI3Style::drawComplexControl( ComplexControl control,
 
                 if ( sb->frame && ( sub & SC_SpinBoxFrame ) && isEditable )
                 {
-                    const bool hasFocus     = state & State_HasFocus;
-                    const auto underlineCol = hasFocus ? accentColor( option ) : winUI3Color( inputStrokeBottomDefault );
-                    drawRoundedUnderline(
-                        painter, frameRect, frameRect, secondLevelRoundingRadius, QPen( underlineCol, hasFocus ? 2 : 1 ) );
+                    drawInputUnderline( painter, frameRect, option, secondLevelRoundingRadius );
                 }
             }
             break;
@@ -2091,16 +2102,12 @@ void FluentUI3Style::drawComplexControl( ComplexControl control,
                     p->setBrush( brush );
                     p->drawRoundedRect( rect, secondLevelRoundingRadius, secondLevelRoundingRadius );
                 };
-                const QBrush rawBrush  = combobox->editable ? inputFillBrush( option, widget )
+                const QBrush fillBrush = combobox->editable ? inputFillBrush( option, widget )
                                                             : controlFillBrush( &opt, ControlType::Control );
-                const QColor blendBase = combobox->editable ? option->palette.base().color() : option->palette.button().color();
-                // TODO 透明在表格时会把单元格内容显示出来，不透明颜色不好看
-                const QColor opaqueBg =
-                    /*resolveOpaque( rawBrush.color(), blendBase )*/ rawBrush.color();
 
                 if ( combobox->frame )
                 {
-                    drawRoundedRect( painter, frameRect, Qt::NoPen, opaqueBg );
+                    drawRoundedRect( painter, frameRect, Qt::NoPen, fillBrush );
 
                     const QRectF borderRect = frameRect.adjusted( 0.5, 0.5, -0.5, -0.5 );
                     if ( combobox->editable )
@@ -3059,8 +3066,7 @@ void FluentUI3Style::drawPrimitive( PrimitiveElement element, const QStyleOption
                         return winUI3Color( fillControlDefault );
                     };
 
-                    const QColor opaqueBg = resolveOpaque( inputFillBrush( option, widget ).color(), option->palette.base().color() );
-                    drawRoundedRect( painter, frameRect, Qt::NoPen, opaqueBg );
+                    drawRoundedRect( painter, frameRect, Qt::NoPen, inputFillBrush( option, widget ) );
                     if ( panel->lineWidth > 0 )
                     {
                         proxy()->drawPrimitive( PE_FrameLineEdit, panel, painter, widget );
@@ -8779,6 +8785,59 @@ void FluentUI3Style::drawControlBorder( QPainter* painter,
     }
 }
 
+void FluentUI3Style::drawInputUnderline( QPainter* painter,
+                                         const QRectF& rect,
+                                         const QStyleOption* option,
+                                         qreal roundingRadius ) const
+{
+    const bool hasFocus = option->state & State_HasFocus;
+    qreal focusProgress = hasFocus ? 1.0 : 0.0;
+
+    if ( transitionsEnabled() && option->styleObject )
+    {
+        static const QByteArray kAnimKey = QByteArrayLiteral( "_q_input_underline_anim" );
+        QObject* styleObject             = option->styleObject;
+        auto* existingAnim               = qobject_cast<QNumberStyleAnimation*>( getAnimationEx( styleObject, kAnimKey ) );
+
+        const QVariant prevFocusVar = styleObject->property( "_q_input_underline_focused" );
+        if ( prevFocusVar.isValid() && prevFocusVar.toBool() != hasFocus )
+        {
+            const qreal startProgress =
+                ( existingAnim && existingAnim->state() == QAbstractAnimation::Running )
+                    ? existingAnim->currentValue()
+                    : ( hasFocus ? 0.0 : 1.0 );
+            auto* anim = new QNumberStyleAnimation( styleObject );
+            anim->setStartValue( startProgress );
+            anim->setEndValue( hasFocus ? 1.0 : 0.0 );
+            anim->setDuration( 300 );
+            anim->setEasingCurve( QEasingCurve::InOutSine );
+            startAnimationEx( anim, styleObject, kAnimKey );
+            existingAnim = anim;
+        }
+        styleObject->setProperty( "_q_input_underline_focused", hasFocus );
+
+        if ( existingAnim && existingAnim->state() == QAbstractAnimation::Running )
+        {
+            focusProgress = existingAnim->currentValue();
+        }
+    }
+
+    // 失焦稳态与动画未完全展开时，先绘制 1px 默认深灰底边作为底衬
+    if ( focusProgress < 1.0 )
+    {
+        drawRoundedUnderline( painter, rect, rect, roundingRadius, QPen( winUI3Color( inputStrokeBottomDefault ), 1 ) );
+    }
+
+    // 获焦或动画过程中，从中心按进度展开 2px Accent 底边
+    if ( focusProgress > 0.0 )
+    {
+        const qreal width = rect.width() * focusProgress;
+        const qreal left  = rect.left() + ( rect.width() - width ) / 2.0;
+        const QRectF activeRect( left, rect.top(), width, rect.height() );
+        drawRoundedUnderline( painter, activeRect, rect, roundingRadius, QPen( accentColor( option ), 2 ) );
+    }
+}
+
 void FluentUI3Style::drawLineEditFrame( QPainter* painter,
                                         const QRectF& rect,
                                         const QStyleOption* option,
@@ -8799,60 +8858,9 @@ void FluentUI3Style::drawLineEditFrame( QPainter* painter,
     painter->setBrush( Qt::NoBrush );
     painter->drawRoundedRect( rect, roundingRadius, roundingRadius );
 
-    if ( !isEditable )
+    if ( isEditable )
     {
-        return;
-    }
-
-    const bool hasFocus = option->state & State_HasFocus;
-
-    const QColor focusColor = accentColor( option );
-
-    const auto underlineCol = hasFocus ? focusColor : winUI3Color( inputStrokeBottomDefault );
-    const auto penUnderline = QPen( underlineCol, hasFocus ? 2 : 1 );
-    if ( qobject_cast<QLineEdit*>( option->styleObject ) )
-    {
-        QObject* styleObject = option->styleObject;
-        if ( styleObject )
-        {
-            int state    = option->state;
-            int oldState = styleObject->property( "_q_stylestate" ).toInt();
-            styleObject->setProperty( "_q_stylestate", state );
-            if ( ( oldState & State_HasFocus ) != ( state & State_HasFocus ) )
-            {
-                QNumberStyleAnimation* t = new QNumberStyleAnimation( styleObject );
-                t->setStartValue( state & State_HasFocus ? 0 : 1 );
-                t->setEndValue( state & State_HasFocus ? 1 : 0 );
-                t->setDuration( 300 );
-                t->setEasingCurve( QEasingCurve::InOutSine );
-                startAnimation( t );
-            }
-        }
-
-        qreal progress                   = 1.0f;
-        QNumberStyleAnimation* animation = qobject_cast<QNumberStyleAnimation*>( getAnimation( styleObject ) );
-        if ( animation )
-        {
-            progress          = animation->currentValue();
-            const qreal width = rect.width() * progress;
-            const qreal left  = rect.left() + ( rect.width() - width ) / 2.0;
-            const QRectF animRect( left, rect.top(), width, rect.height() );
-            painter->setPen( QPen( focusColor, 1 ) );
-
-            if ( !hasFocus )
-            {
-                drawRoundedUnderline( painter, rect, rect, roundingRadius, penUnderline );
-            }
-            drawRoundedUnderline( painter, animRect, rect, roundingRadius, QPen( focusColor, 2 ) );
-        }
-        else
-        {
-            drawRoundedUnderline( painter, rect, rect, roundingRadius, penUnderline );
-        }
-    }
-    else
-    {
-        drawRoundedUnderline( painter, rect, rect, roundingRadius, penUnderline );
+        drawInputUnderline( painter, rect, option, roundingRadius );
     }
 }
 

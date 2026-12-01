@@ -132,6 +132,9 @@ private:
   void drawLineEditFrame(QPainter *painter, const QRectF &rect,
                          const QStyleOption *option, bool isEditable = true,
                          qreal roundingRadius = 4) const;
+  void drawInputUnderline(QPainter *painter, const QRectF &rect,
+                          const QStyleOption *option,
+                          qreal roundingRadius = 4) const;
 
   void drawPopupShadow(QPainter *painter, const QRectF &panelRect, int radius,
                        int extent) const;
