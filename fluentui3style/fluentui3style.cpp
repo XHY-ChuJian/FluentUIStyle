@@ -6770,33 +6770,38 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
                 painter->setBrush( header->palette.button() );
                 painter->drawRect( header->rect );
 
-                painter->setPen( highContrastTheme == true ? header->palette.buttonText().color()
-                                                           : WINUI3Colors[ colorSchemeIndex ][ frameColorLight ] );
+                const QColor borderColor =
+                    highContrastTheme ? header->palette.buttonText().color() : WINUI3Colors[ colorSchemeIndex ][ frameColorLight ];
+                const bool isRtl = option->direction == Qt::RightToLeft;
                 painter->setBrush( Qt::NoBrush );
 
-                if ( header->position == QStyleOptionHeader::OnlyOneSection )
-                {
-                    break;
-                }
-                else if ( header->position == QStyleOptionHeader::Beginning )
-                {
-                    painter->drawLine( QPointF( option->rect.topRight() ) + QPointF( 0.5, 0.0 ),
-                                       QPointF( option->rect.bottomRight() ) + QPointF( 0.5, 0.0 ) );
-                }
-                else if ( header->position == QStyleOptionHeader::End )
-                {
-                    painter->drawLine( QPointF( option->rect.topLeft() ) - QPointF( 0.5, 0.0 ),
-                                       QPointF( option->rect.bottomLeft() ) - QPointF( 0.5, 0.0 ) );
-                }
-                else
-                {
-                    painter->drawLine( QPointF( option->rect.topRight() ) + QPointF( 0.5, 0.0 ),
-                                       QPointF( option->rect.bottomRight() ) + QPointF( 0.5, 0.0 ) );
-                    painter->drawLine( QPointF( option->rect.topLeft() ) - QPointF( 0.5, 0.0 ),
-                                       QPointF( option->rect.bottomLeft() ) - QPointF( 0.5, 0.0 ) );
-                }
-                painter->drawLine( QPointF( option->rect.bottomLeft() ) + QPointF( 0.0, 0.5 ),
-                                   QPointF( option->rect.bottomRight() ) + QPointF( 0.0, 0.5 ) );
+#if QT_VERSION >= QT_VERSION_CHECK( 6, 0, 0 )
+                // Qt 6 的 QTableView 使用 QPen(gridColor, 1) + line.translated(0.5, 0.5) 绘制网格线；
+                // 保持与 drawControl 入口及 Qt 6.12 qwindows11style.cpp 一致的抗锯齿与单侧 L 形折线，兼顾对齐与线宽均匀。
+                const QPointF tr            = isRtl ? option->rect.topLeft() : option->rect.topRight();
+                const QPointF br            = isRtl ? option->rect.bottomLeft() : option->rect.bottomRight();
+                const QPointF bl            = isRtl ? option->rect.bottomRight() : option->rect.bottomLeft();
+                constexpr QPointF trOfs     = QPointF( 0.5, 0.0 );
+                constexpr QPointF brOfs     = QPointF( 0.5, 0.5 );
+                constexpr QPointF blOfs     = QPointF( 0.0, 0.5 );
+                const QPointF points[ 3 ]   = { tr + trOfs, br + brOfs, bl + blOfs };
+                QPen pen( borderColor, 1 );
+                pen.setJoinStyle( Qt::MiterJoin );
+                painter->setPen( pen );
+                painter->drawPolyline( points, 3 );
+#else
+                // Qt 5 的 QTableView 使用 0 宽 cosmetic pen、整数坐标 colp = x + width - 1 且未开启抗锯齿；
+                // 此处保持完全一致的关闭抗锯齿与整数边界 0 宽画笔，保证 125% 等分数 DPI 下像素级对齐且恒定 1 物理像素。
+                painter->setRenderHint( QPainter::Antialiasing, false );
+                const QPoint tr          = isRtl ? option->rect.topLeft() : option->rect.topRight();
+                const QPoint br          = isRtl ? option->rect.bottomLeft() : option->rect.bottomRight();
+                const QPoint bl          = isRtl ? option->rect.bottomRight() : option->rect.bottomLeft();
+                const QPoint points[ 3 ] = { tr, br, bl };
+                QPen pen( borderColor, 0 );
+                pen.setJoinStyle( Qt::MiterJoin );
+                painter->setPen( pen );
+                painter->drawPolyline( points, 3 );
+#endif
             }
             break;
         }

@@ -285,16 +285,16 @@ void PageInstalledSoftware::initialize()
     headers << tr("软件名称") << tr("版本") << tr("发布商") << tr("安装日期") << tr("来源");
     table->setHorizontalHeaderLabels(headers);
 
-    table->verticalHeader()->setMinimumSectionSize(50);
-    table->verticalHeader()->setDefaultSectionSize(50);
+    table->verticalHeader()->setMinimumSectionSize(32);
+    table->verticalHeader()->setDefaultSectionSize(32);
     table->setSelectionMode(QAbstractItemView::ExtendedSelection);
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
     table->horizontalHeader()->setStretchLastSection(true);
     table->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-    table->horizontalHeader()->setFixedHeight(50);
+    table->horizontalHeader()->setFixedHeight(32);
     table->verticalHeader()->setVisible(false);
     table->setAlternatingRowColors(true);
-    table->setShowGrid(false);
+    table->setShowGrid(true);
     table->setIconSize(QSize(20, 20));
 
     {
