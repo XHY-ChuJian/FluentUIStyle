@@ -12,7 +12,7 @@
 
 ## 预览
 <img width="1280" height="854" alt="QQ20260811-115406" src="https://github.com/user-attachments/assets/ca6f40e0-f1f5-4671-8f84-fa5a463e60d2" />
-<img width="2081" height="1335" alt="QQ20260713-173357" src="https://github.com/user-attachments/assets/be4a2d53-adee-408e-b837-0e8f37ee418f" />
+<img width="2662" height="1482" alt="QQ_2026-12-02_17-14-45" src="https://github.com/user-attachments/assets/d9558022-8da6-4322-876f-d9673db667c9" />
 
 ## 自定义控件预览
 <img width="2697" height="1279" alt="QQ20260811-114012" src="https://github.com/user-attachments/assets/744b67cb-6f5b-4f6a-8ed7-ea3b72637644" />
