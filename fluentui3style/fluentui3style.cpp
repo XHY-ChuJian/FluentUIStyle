@@ -1009,6 +1009,90 @@ void startAnimation( QStyleAnimation* animation )
 QStyleAnimation* getAnimation( QObject* target )
 { return animations.value( target ); }
 
+/// 预乘 Alpha 颜色插值（避免低透明度背景与高饱和强调色过渡时出现发白伪影）
+static QColor blendPremultiplied( const QColor& target, const QColor& from, qreal progress )
+{
+    const qreal t    = qBound<qreal>( 0.0, progress, 1.0 );
+    const qreal fa   = from.alpha() / 255.0;
+    const qreal ta   = target.alpha() / 255.0;
+    const qreal outA = fa + ( ta - fa ) * t;
+    if ( outA <= 1e-4 )
+    {
+        return QColor( 0, 0, 0, 0 );
+    }
+    const qreal pr = from.red() * fa + ( target.red() * ta - from.red() * fa ) * t;
+    const qreal pg = from.green() * fa + ( target.green() * ta - from.green() * fa ) * t;
+    const qreal pb = from.blue() * fa + ( target.blue() * ta - from.blue() * fa ) * t;
+    return QColor( qBound( 0, qRound( pr / outA ), 255 ),
+                   qBound( 0, qRound( pg / outA ), 255 ),
+                   qBound( 0, qRound( pb / outA ), 255 ),
+                   qBound( 0, qRound( outA * 255.0 ), 255 ) );
+}
+
+/// 按钮背景色过渡动画（首次/跨主题/按下与禁用即时生效；Checked 切换 250ms、常规 Hover/松手 83ms）
+static QColor animateButtonBgColor( QObject* styleObject,
+                                    const QColor& target,
+                                    int themeIndex,
+                                    bool immediate,
+                                    bool checkedState )
+{
+    if ( !styleObject )
+    {
+        return target;
+    }
+
+    auto* anim               = qobject_cast<QNumberStyleAnimation*>( getAnimation( styleObject ) );
+    const bool animRunning   = anim && anim->state() == QAbstractAnimation::Running;
+    const QColor lastFrom    = styleObject->property( "_q_btn_from_color" ).value<QColor>();
+    const QColor lastTarget  = styleObject->property( "_q_btn_target_color" ).value<QColor>();
+    const QVariant themeVar  = styleObject->property( "_q_btn_theme" );
+    const QVariant checkedVar = styleObject->property( "_q_btn_checked" );
+    const bool resetCache    = !lastTarget.isValid() || !themeVar.isValid() || themeVar.toInt() != themeIndex || immediate;
+
+    if ( resetCache )
+    {
+        stopAnimation( styleObject );
+        styleObject->setProperty( "_q_btn_theme", themeIndex );
+        styleObject->setProperty( "_q_btn_checked", checkedState );
+        styleObject->setProperty( "_q_btn_from_color", target );
+        styleObject->setProperty( "_q_btn_target_color", target );
+        return target;
+    }
+
+    const bool checkedChanged = checkedVar.isValid() && ( checkedVar.toBool() != checkedState );
+    if ( lastTarget != target )
+    {
+        const QColor current =
+            ( animRunning && lastFrom.isValid() ) ? blendPremultiplied( lastTarget, lastFrom, anim->currentValue() ) : lastTarget;
+        styleObject->setProperty( "_q_btn_checked", checkedState );
+        styleObject->setProperty( "_q_btn_from_color", current );
+        styleObject->setProperty( "_q_btn_target_color", target );
+
+        auto* nextAnim = new QNumberStyleAnimation( styleObject );
+        nextAnim->setStartValue( 0.0f );
+        nextAnim->setEndValue( 1.0f );
+        nextAnim->setDuration( checkedChanged ? 250 : 83 );
+        nextAnim->setEasingCurve( QEasingCurve::OutCubic );
+        startAnimation( nextAnim );
+        return current;
+    }
+
+    if ( !checkedVar.isValid() || checkedChanged )
+    {
+        styleObject->setProperty( "_q_btn_checked", checkedState );
+    }
+
+    if ( animRunning && lastFrom.isValid() )
+    {
+        const qreal progress = anim->currentValue();
+        if ( progress < 1.0f )
+        {
+            return blendPremultiplied( target, lastFrom, progress );
+        }
+    }
+    return target;
+}
+
 //--------------------------------------------------//
 
 //--------------------多动画------------------------------//
@@ -2953,10 +3037,16 @@ void FluentUI3Style::drawPrimitive( PrimitiveElement element, const QStyleOption
                 return;
             }
 
-            drawEffectShadow( painter, option->rect, 2, secondLevelRoundingRadius );
-            bool accent = widget && widget->property( ButtonAccentStyleProperty ).toBool();
+            const bool isPressedNow = isEnabled && ( state & QStyle::State_Sunken );
+            const bool isCheckedBtn = ( state & QStyle::State_On ) != 0;
+            if ( isEnabled && !isPressedNow )
+            {
+                drawEffectShadow( painter, option->rect, 2, secondLevelRoundingRadius );
+            }
+            bool accent          = widget && widget->property( ButtonAccentStyleProperty ).toBool();
+            const bool useAccent = accent || isCheckedBtn;
             painter->setPen( Qt::NoPen );
-            if ( accent )
+            if ( useAccent )
             {
                 painter->setBrush( calculateAccentColor( option ) );
             }
@@ -2966,10 +3056,10 @@ void FluentUI3Style::drawPrimitive( PrimitiveElement element, const QStyleOption
             }
             painter->drawRoundedRect( rect, secondLevelRoundingRadius, secondLevelRoundingRadius );
 
-            if ( ( isMouseOver || isRaised ) && isEnabled )
+            if ( ( isMouseOver || isRaised || isCheckedBtn ) && isEnabled && !( useAccent && isPressedNow ) )
             {
                 const QRectF borderRect = rect.adjusted( 0.5, 0.5, -0.5, -0.5 );
-                drawControlBorder( painter, borderRect, secondLevelRoundingRadius, option, isRaised, false );
+                drawControlBorder( painter, borderRect, secondLevelRoundingRadius, option, isRaised && !isPressedNow, false );
             }
         }
         break;
@@ -3000,11 +3090,15 @@ void FluentUI3Style::drawPrimitive( PrimitiveElement element, const QStyleOption
                 shadowRect = centeredShadow;
             }
 
+            const bool isEnabled    = ( option->state & QStyle::State_Enabled ) != 0;
+            const bool isPressedNow = isEnabled && ( option->state & QStyle::State_Sunken );
+            const bool isCheckedBtn = ( option->state & QStyle::State_On ) != 0;
             // drawEffectShadow( painter, shadowRect.toRect(), cBShadowBorderWidth,
             // radius );
-            bool accent = widget && widget->property( ButtonAccentStyleProperty ).toBool();
+            bool accent          = widget && widget->property( ButtonAccentStyleProperty ).toBool();
+            const bool useAccent = accent || isCheckedBtn;
             painter->setPen( Qt::NoPen );
-            if ( accent )
+            if ( useAccent )
             {
                 painter->setBrush( calculateAccentColor( option ) );
             }
@@ -3014,9 +3108,12 @@ void FluentUI3Style::drawPrimitive( PrimitiveElement element, const QStyleOption
             }
             painter->drawRoundedRect( rect, radius, radius );
 
-            const QRectF borderRect = rect.adjusted( 0.5, 0.5, -0.5, -0.5 );
-            const qreal borderRadius = qMin( radius, qMin( borderRect.width(), borderRect.height() ) / 2.0 );
-            drawControlBorder( painter, borderRect, borderRadius, option, shape != ButtonShapeCircle, false );
+            if ( !useAccent || ( isEnabled && !isPressedNow ) )
+            {
+                const QRectF borderRect  = rect.adjusted( 0.5, 0.5, -0.5, -0.5 );
+                const qreal borderRadius = qMin( radius, qMin( borderRect.width(), borderRect.height() ) / 2.0 );
+                drawControlBorder( painter, borderRect, borderRadius, option, shape != ButtonShapeCircle && isEnabled && !isPressedNow, false );
+            }
         }
         break;
         case PE_FrameDefaultButton :
@@ -6337,7 +6434,6 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
             {
                 using namespace StyleOptionHelper;
 
-                drawEffectShadow( painter, option->rect, 2, secondLevelRoundingRadius );
                 QRectF rect = btn->rect.marginsRemoved( QMargins( 2, 2, 2, 2 ) );
                 painter->setPen( Qt::NoPen );
 
@@ -6347,6 +6443,11 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
                     checkable = button->isCheckable();
                     checked   = button->isChecked();
                 }
+
+                const bool isEnabled        = !isDisabled( option );
+                const bool isPressedNow     = isEnabled && isPressed( option );
+                const bool accent           = widget && widget->property( ButtonAccentStyleProperty ).toBool();
+                const bool isCurrentChecked = checkable && checked;
 
                 if ( btn->features.testFlag( QStyleOptionButton::Flat ) )
                 {
@@ -6364,18 +6465,13 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
                 }
                 else
                 {
-                    bool accent                 = widget && widget->property( "accent" ).toBool();
-                    const bool isCurrentChecked = checkable && checked;
-                    const int currentBtnState   = option->state;
-
-                    QObject* styleObject = option->styleObject;
-                    QColor targetBgColor;
-                    if ( accent )
+                    if ( isEnabled && !isPressedNow )
                     {
-                        targetBgColor = calculateAccentColor( option );
-                        painter->setPen( Qt::NoPen );
+                        drawEffectShadow( painter, option->rect, 2, secondLevelRoundingRadius );
                     }
-                    else if ( isCurrentChecked )
+
+                    QColor targetBgColor;
+                    if ( accent || isCurrentChecked )
                     {
                         targetBgColor = calculateAccentColor( option );
                     }
@@ -6384,78 +6480,33 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
                         targetBgColor = controlFillBrush( option, ControlType::Control ).color();
                     }
 
-                    QColor bgColor = targetBgColor;
-                    if ( styleObject )
-                    {
-                        const int oldBtnState = styleObject->property( "_q_btn_state" ).toInt();
-                        if ( oldBtnState != currentBtnState )
-                        {
-                            QColor fromColor;
-                            if ( QNumberStyleAnimation* prevAnim = qobject_cast<QNumberStyleAnimation*>( getAnimation( styleObject ) ) )
-                            {
-                                const QColor prevFromColor   = styleObject->property( "_q_btn_from_color" ).value<QColor>();
-                                const QColor prevTargetColor = styleObject->property( "_q_btn_target_color" ).value<QColor>();
-                                if ( prevFromColor.isValid() && prevTargetColor.isValid() )
-                                {
-                                    fromColor = blend( prevTargetColor, prevFromColor, prevAnim->currentValue() );
-                                }
-                                else
-                                {
-                                    fromColor = prevFromColor.isValid() ? prevFromColor : targetBgColor;
-                                }
-                            }
-                            else
-                            {
-                                fromColor = styleObject->property( "_q_btn_from_color" ).value<QColor>();
-                                if ( !fromColor.isValid() )
-                                {
-                                    fromColor = targetBgColor;
-                                }
-                            }
-
-                            styleObject->setProperty( "_q_btn_state", currentBtnState );
-                            styleObject->setProperty( "_q_btn_from_color", fromColor );
-                            styleObject->setProperty( "_q_btn_target_color", targetBgColor );
-
-                            QNumberStyleAnimation* t = new QNumberStyleAnimation( styleObject );
-                            t->setStartValue( 0.0f );
-                            t->setEndValue( 1.0f );
-                            t->setDuration( 200 );
-                            t->setEasingCurve( QEasingCurve::OutCubic );
-                            startAnimation( t );
-                        }
-
-                        if ( QNumberStyleAnimation* anim = qobject_cast<QNumberStyleAnimation*>( getAnimation( styleObject ) ) )
-                        {
-                            const qreal progress   = anim->currentValue();
-                            const QColor fromColor = styleObject->property( "_q_btn_from_color" ).value<QColor>();
-                            if ( fromColor.isValid() && progress < 1.0f )
-                            {
-                                bgColor = blend( targetBgColor, fromColor, progress );
-                            }
-                        }
-                        else
-                        {
-                            styleObject->setProperty( "_q_btn_from_color", targetBgColor );
-                            styleObject->setProperty( "_q_btn_target_color", targetBgColor );
-                        }
-                    }
+                    const QColor bgColor = transitionsEnabled()
+                                               ? animateButtonBgColor( option->styleObject,
+                                                                       targetBgColor,
+                                                                       colorSchemeIndex,
+                                                                       isPressedNow || !isEnabled,
+                                                                       isCurrentChecked )
+                                               : targetBgColor;
 
                     painter->setBrush( bgColor );
                     painter->drawRoundedRect( rect, secondLevelRoundingRadius, secondLevelRoundingRadius );
 
                     rect.adjust( 0.5, 0.5, -0.5, -0.5 );
-                    const bool defaultButton = btn->features.testFlag( QStyleOptionButton::DefaultButton );
-                    drawControlBorder( painter, rect, secondLevelRoundingRadius, option, true, defaultButton );
+                    const bool defaultButton  = btn->features.testFlag( QStyleOptionButton::DefaultButton );
+                    const bool useAccentStyle = accent || isCurrentChecked;
+                    const bool drawBottom     = isEnabled && !isPressedNow;
+                    if ( !useAccentStyle || ( isEnabled && !isPressedNow ) )
+                    {
+                        drawControlBorder( painter, rect, secondLevelRoundingRadius, option, drawBottom, !useAccentStyle && defaultButton );
+                    }
                 }
 
                 if ( btn->features.testFlag( QStyleOptionButton::HasMenu ) )
                 {
                     PainterStateGuard psg( painter );
 
-                    const bool isEnabled = !isDisabled( option );
-                    const auto indSize   = proxy()->pixelMetric( PM_MenuButtonIndicator, btn, widget );
-                    const auto indRect   = QRect( rect.right() - indSize - 2, rect.top(), indSize, rect.height() );
+                    const auto indSize  = proxy()->pixelMetric( PM_MenuButtonIndicator, btn, widget );
+                    const auto indRect  = QRect( rect.right() - indSize - 2, rect.top(), indSize, rect.height() );
                     const auto vindRect =
                         /*visualRect(btn->direction, textRect, indRect)*/ indRect;
                     rect.setWidth( rect.width() - indSize );
@@ -6464,8 +6515,8 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
                     QFont f( assetFont );
                     f.setPointSize( qRound( fontSize * 0.9f ) );  // a little bit smaller
                     painter->setFont( f );
-                    QColor penColor = option->palette.color( isEnabled ? QPalette::Active : QPalette::Disabled, QPalette::Text );
-                    if ( isEnabled )
+                    QColor penColor = buttonForegroundColor( option, widget );
+                    if ( isEnabled && !accent && !isCurrentChecked )
                     {
                         penColor.setAlpha( percentToAlpha( 60.63 ) );  // fillColorTextSecondary
                     }
@@ -8289,6 +8340,15 @@ void FluentUI3Style::unpolish( QWidget* widget )
 #endif  // QT_CONFIG(commandlinkbutton)
         QProxyStyle::unpolish( widget );
 
+    if ( auto* pushBtn = qobject_cast<QPushButton*>( widget ) )
+    {
+        stopAnimation( pushBtn );
+        pushBtn->setProperty( "_q_btn_theme", QVariant() );
+        pushBtn->setProperty( "_q_btn_checked", QVariant() );
+        pushBtn->setProperty( "_q_btn_from_color", QVariant() );
+        pushBtn->setProperty( "_q_btn_target_color", QVariant() );
+    }
+
     if ( widget && widget->inherits( "QSplitterHandle" ) )
     {
         widget->setAttribute( Qt::WA_Hover, false );
@@ -8724,7 +8784,9 @@ QColor FluentUI3Style::calculateAccentColor( const QStyleOption* option ) const
         return winUI3Color( fillAccentDisabled );
     }
 
-    const auto alphaColor = isPressed( option ) ? fillAccentTertiary : isHover( option ) ? fillAccentSecondary : fillAccentDefault;
+    const auto alphaColor = isPressed( option ) ? fillAccentTertiary
+                            : isHover( option ) ? fillAccentSecondary
+                                                : fillAccentDefault;
     const auto alpha      = winUI3Color( alphaColor );
     QColor col            = accentColor( option );
     col.setAlpha( alpha.alpha() );
@@ -9010,7 +9072,13 @@ QColor FluentUI3Style::buttonForegroundColor( const QStyleOption* option, const 
     const bool isAutoRaise = option->state.testFlag( QStyle::State_AutoRaise );
     if ( accent || ( !isAutoRaise && checkable && checked ) )
     {
-        return option->state.testFlag( QStyle::State_Enabled ) ? winUI3Color( textOnAccentPrimary ) : winUI3Color( textOnAccentDisabled );
+        if ( !option->state.testFlag( QStyle::State_Enabled ) )
+        {
+            return winUI3Color( textOnAccentDisabled );
+        }
+        return option->state.testFlag( QStyle::State_Sunken )
+                   ? winUI3Color( textOnAccentSecondary )
+                   : winUI3Color( textOnAccentPrimary );
     }
 
     return controlTextColor( option );

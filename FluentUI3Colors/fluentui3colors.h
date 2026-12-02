@@ -88,8 +88,8 @@ inline const std::array<QColor, WINUI3Color::count> WINUI3ColorsLight{
     QColor(0x00, 0x00, 0x00, percentToAlpha(9.24)),   // fillControlAltQuarternary
     QColor(0xFF, 0xFF, 0xFF, percentToAlpha(0.00)),   // fillControlAltDisabled
     QColor(0x00, 0x00, 0x00, percentToAlpha(100)),     // fillAccentDefault
-    QColor(0x00, 0x00, 0x00, percentToAlpha(90)),     // fillAccentSecondary
-    QColor(0x00, 0x00, 0x00, percentToAlpha(80)),     // fillAccentTertiary
+    QColor(0x00, 0x00, 0x00, percentToAlpha(88)),      // fillAccentSecondary
+    QColor(0x00, 0x00, 0x00, percentToAlpha(76)),      // fillAccentTertiary
     QColor(0x00, 0x00, 0x00, percentToAlpha(21.69)),  // fillAccentDisabled
     QColor(0x00, 0x00, 0x00, percentToAlpha(89.56)),  // textPrimary
     QColor(0x00, 0x00, 0x00, percentToAlpha(60.63)),  // textSecondary
@@ -136,8 +136,8 @@ inline const std::array<QColor, WINUI3Color::count> WINUI3ColorsDark{
     QColor(0xFF, 0xFF, 0xFF, percentToAlpha(6.98)),   // fillControlAltTertiary
     QColor(0xFF, 0xFF, 0xFF, percentToAlpha(0.00)),   // controlAltDisabled
     QColor(0x00, 0x00, 0x00, percentToAlpha(100)),    // fillAccentDefault
-    QColor(0x00, 0x00, 0x00, percentToAlpha(90)),     // fillAccentSecondary
-    QColor(0x00, 0x00, 0x00, percentToAlpha(80)),     // fillAccentTertiary
+    QColor(0x00, 0x00, 0x00, percentToAlpha(88)),     // fillAccentSecondary
+    QColor(0x00, 0x00, 0x00, percentToAlpha(76)),     // fillAccentTertiary
     QColor(0xFF, 0xFF, 0xFF, percentToAlpha(15.81)),  // fillAccentDisabled
     QColor(0xFF, 0xFF, 0xFF, percentToAlpha(100)),    // textPrimary
     QColor(0xFF, 0xFF, 0xFF, percentToAlpha(78.6)),  // textSecondary
