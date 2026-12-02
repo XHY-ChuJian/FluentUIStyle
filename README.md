@@ -11,8 +11,8 @@
 **English:** [README_EN.md](README_EN.md) | **使用方法:** [USAGE.md](USAGE.md)
 
 ## 预览
-<img width="1280" height="854" alt="QQ20260811-115406" src="https://github.com/user-attachments/assets/ca6f40e0-f1f5-4671-8f84-fa5a463e60d2" />
 <img width="2560" height="1380" alt="QQ_2026-12-02_17-14-45" src="https://github.com/user-attachments/assets/e55aa644-c823-4051-a3a2-fde3db20a535" />
+<img width="1280" height="854" alt="QQ20260811-115406" src="https://github.com/user-attachments/assets/ca6f40e0-f1f5-4671-8f84-fa5a463e60d2" />
 
 
 ## 自定义控件预览
