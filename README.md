@@ -1,5 +1,5 @@
 
-# FluentUI3Style：基于Qt-QWidget[QStyle]的FluentUI3风格实现
+# FluentUI3Style：基于QWidget-QStyle的FluentUI3风格实现
 
 [![Platform build](https://github.com/XHY-ChuJian/FluentUIStyle/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/XHY-ChuJian/FluentUIStyle/actions/workflows/build.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
