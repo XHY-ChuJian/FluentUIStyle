@@ -4,6 +4,7 @@
 #include "systemresourceprovider.h"
 
 #include <exfonticon.h>
+#include <qnamespace.h>
 
 #include <QApplication>
 #include <QCheckBox>
@@ -21,6 +22,7 @@
 #include <QImage>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
 #include <QLinearGradient>
 #include <QMouseEvent>
 #include <QPainter>
@@ -34,6 +36,7 @@
 #include <QSlider>
 #include <QStringList>
 #include <QStyle>
+#include <QStyleFactory>
 #include <QStyleOption>
 #include <QStyleOptionFrame>
 #include <QTabBar>
@@ -43,6 +46,7 @@
 #include <QVector>
 #include <QtMath>
 #include <functional>
+#include <memory>
 
 namespace
 {
@@ -490,83 +494,14 @@ QFont resolveCodeFont( int pixelSize = 13 )
     return font;
 }
 
-/// 极简代码展示框（浅/暗自适应圆角底板 + 语法高亮 + 一键复制）
-class CodeSnippetBox final : public QWidget
-{
-public:
-    explicit CodeSnippetBox( QWidget* parent = nullptr )
-        : QWidget( parent )
-    {
-        setAutoFillBackground( false );
-        setAttribute( Qt::WA_StyledBackground, false );
-
-        auto* lay = new QVBoxLayout( this );
-        lay->setContentsMargins( 12, 8, 12, 8 );
-        lay->setSpacing( 0 );
-
-        m_codeFont  = resolveCodeFont( 12 );
-        m_codeLabel = new QLabel( this );
-        m_codeLabel->setTextFormat( Qt::RichText );
-        m_codeLabel->setTextInteractionFlags( Qt::TextSelectableByMouse );
-        m_codeLabel->setFont( m_codeFont );
-        lay->addWidget( m_codeLabel );
-
-        refreshColors();
-    }
-
-    void refreshColors()
-    {
-        const bool dark        = isDarkTheme( palette() );
-        const QString varCol   = dark ? QStringLiteral( "#9CDCFE" ) : QStringLiteral( "#0451A5" );
-        const QString fnCol    = dark ? QStringLiteral( "#DCDCAA" ) : QStringLiteral( "#795E26" );
-        const QString strCol   = dark ? QStringLiteral( "#CE9178" ) : QStringLiteral( "#A31515" );
-        const QString kwCol    = dark ? QStringLiteral( "#569CD6" ) : QStringLiteral( "#0000FF" );
-        const QString punctCol = dark ? QStringLiteral( "#D4D4D4" ) : QStringLiteral( "#383A42" );
-
-        const QString html =
-            QStringLiteral(
-                "<div style='font-family:\"%6\",Consolas,monospace; font-size:12px; line-height:155%%;'>"
-                "<span style='color:%1;'>qApp</span><span style='color:%5;'>-&gt;</span>"
-                "<span style='color:%2;'>setStyle</span><span style='color:%5;'>(</span>"
-                "<span style='color:%3;'>\"FluentUI3\"</span><span style='color:%5;'>);</span><br/>"
-                "<span style='color:%1;'>card</span><span style='color:%5;'>-&gt;</span>"
-                "<span style='color:%2;'>setProperty</span><span style='color:%5;'>(</span>"
-                "<span style='color:%3;'>\"isCard\"</span><span style='color:%5;'>, </span>"
-                "<span style='color:%4;'>true</span><span style='color:%5;'>);</span>"
-                "</div>" )
-                .arg( varCol, fnCol, strCol, kwCol, punctCol, m_codeFont.family() );
-        m_codeLabel->setText( html );
-        update();
-    }
-
-protected:
-    void paintEvent( QPaintEvent* ) override
-    {
-        QPainter painter( this );
-        painter.setRenderHint( QPainter::Antialiasing, true );
-
-        const bool dark   = isDarkTheme( palette() );
-        const QColor fill = dark ? QColor( 0, 0, 0, 72 ) : QColor( 0, 0, 0, 10 );
-        const QColor edge = dark ? QColor( 255, 255, 255, 20 ) : QColor( 0, 0, 0, 16 );
-
-        painter.setPen( QPen( edge, 1.0 ) );
-        painter.setBrush( fill );
-        painter.drawRoundedRect( QRectF( rect() ).adjusted( 0.5, 0.5, -0.5, -0.5 ), 4.0, 4.0 );
-    }
-
-private:
-    QFont m_codeFont;
-    QLabel* m_codeLabel{ nullptr };
-};
-
-/// 落在 Hero 横幅上的第 3 张大卡：与前两张完全同款的 ClickableFluentCard，内置宽幅代码预览与一键复制
+/// 落在 Hero 横幅上的第 3 张大卡：聚焦「一行接入 · QStyle」（原生只读 QLineEdit + 插件/源码/Python 切换）
 class HeroQuickCodeCard final : public ClickableFluentCard
 {
 public:
     explicit HeroQuickCodeCard( QWidget* parent = nullptr )
         : ClickableFluentCard( parent )
     {
-        setFixedSize( 342, 206 );
+        setFixedSize( 364, 206 );
 
         auto* lay = new QVBoxLayout( this );
         lay->setContentsMargins( 18, 18, 16, 14 );
@@ -589,18 +524,40 @@ public:
 
         lay->addSpacing( 14 );
 
+        auto* titleRow = new QHBoxLayout();
+        titleRow->setContentsMargins( 0, 0, 0, 0 );
+        titleRow->setSpacing( 8 );
+
         auto* titleLabel = new QLabel( tr( "一行接入 · QStyle" ), this );
         QFont tf         = titleLabel->font();
         tf.setPixelSize( 14 );
         tf.setBold( true );
         titleLabel->setFont( tf );
         titleLabel->setAttribute( Qt::WA_TransparentForMouseEvents, true );
-        lay->addWidget( titleLabel );
+        titleRow->addWidget( titleLabel );
+        titleRow->addStretch( 1 );
 
-        lay->addSpacing( 6 );
+        m_modeTab = new QTabBar( this );
+        m_modeTab->setAttribute(Qt::WA_StyledBackground, true);
+        m_modeTab->setProperty( TabBarStyleProperty, Segmented_WinUI3 );
+        m_modeTab->setExpanding( false );
+        QFont tabFont = m_modeTab->font();
+        tabFont.setPixelSize( 11 );
+        m_modeTab->setFont( tabFont );
+        m_modeTab->addTab( tr( "插件" ) );
+        m_modeTab->addTab( tr( "源码" ) );
+        m_modeTab->addTab( QStringLiteral( "Python" ) );
+        titleRow->addWidget( m_modeTab );
+        lay->addLayout( titleRow );
 
-        m_codeBox = new CodeSnippetBox( this );
-        lay->addWidget( m_codeBox );
+        lay->addSpacing( 10 );
+
+        m_codeEdit = new QLineEdit( this );
+        m_codeEdit->setReadOnly( true );
+        m_codeEdit->setFont( resolveCodeFont( 13 ) );
+        m_codeEdit->setText( codeForMode( 0 ) );
+        m_codeEdit->setCursorPosition( 0 );
+        lay->addWidget( m_codeEdit );
 
         lay->addStretch( 1 );
 
@@ -608,7 +565,7 @@ public:
         footer->setContentsMargins( 0, 0, 0, 0 );
         footer->setSpacing( 6 );
 
-        auto* specLabel = new QLabel( tr( "0 QSS · Qt 5.14 ~ 6.10" ), this );
+        auto* specLabel = new QLabel( tr( "1 行生效 · 0 QSS · Qt 5.14 ~ 6.10" ), this );
         specLabel->setObjectName( QStringLiteral( "homeMutedText" ) );
         QFont sf = specLabel->font();
         sf.setPixelSize( 11 );
@@ -632,11 +589,22 @@ public:
                      refreshCopyButton();
                  } );
 
+        connect( m_modeTab,
+                 &QTabBar::currentChanged,
+                 this,
+                 [ this ]( int index )
+                 {
+                     m_codeEdit->setText( codeForMode( index ) );
+                     m_codeEdit->setCursorPosition( 0 );
+                     m_copied = false;
+                     refreshCopyButton();
+                 } );
+
         auto triggerCopy = [ this ]()
         {
             if ( QClipboard* cb = QApplication::clipboard() )
             {
-                cb->setText( QStringLiteral( "qApp->setStyle( \"FluentUI3\" );\ncard->setProperty( \"isCard\", true );" ) );
+                cb->setText( m_codeEdit->text() );
             }
             m_copied = true;
             refreshCopyButton();
@@ -653,12 +621,25 @@ public:
 
     void refreshTheme()
     {
-        m_codeBox->refreshColors();
         refreshCopyButton();
         update();
     }
 
 private:
+    static QString codeForMode( int index )
+    {
+        switch ( index )
+        {
+        case 1:
+            return QStringLiteral( "qApp->setStyle( new FluentUI3Style );" );
+        case 2:
+            return QStringLiteral( "app.setStyle( \"FluentUI3\" )" );
+        case 0:
+        default:
+            return QStringLiteral( "qApp->setStyle( \"FluentUI3\" );" );
+        }
+    }
+
     void refreshCopyButton()
     {
         if ( m_copied )
@@ -674,7 +655,8 @@ private:
     }
 
     QToolButton* m_copyBtn{ nullptr };
-    CodeSnippetBox* m_codeBox{ nullptr };
+    QTabBar* m_modeTab{ nullptr };
+    QLineEdit* m_codeEdit{ nullptr };
     SubtleLinkButton* m_changelogBtn{ nullptr };
     QTimer* m_resetTimer{ nullptr };
     bool m_copied{ false };
@@ -687,8 +669,8 @@ public:
     explicit MinimalSparkline( QWidget* parent = nullptr )
         : QWidget( parent )
     {
-        setFixedHeight( 82 );
-        setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Fixed );
+        setMinimumHeight( 96 );
+        setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Expanding );
         setAutoFillBackground( false );
         setAttribute( Qt::WA_StyledBackground, false );
     }
@@ -1036,7 +1018,45 @@ private:
     HeroQuickCodeCard* m_codeCard{ nullptr };
 };
 
-/// 中部左栏：实时外观快切 + 原生控件即时预览联动卡（同款 ClickableFluentCard + 官方 3D 色卡图标）
+/// 局部原生预览容器：启用 FluentUI3 时完全透明融入卡片，注释对比退回原生样式时呈现经典浅灰画布确保文字清晰
+class LivePreviewStage final : public QWidget
+{
+public:
+    explicit LivePreviewStage( QWidget* parent = nullptr )
+        : QWidget( parent )
+    {
+        setAutoFillBackground( false );
+        setAttribute( Qt::WA_StyledBackground, false );
+    }
+
+    void setNativeBackdrop( bool active )
+    {
+        if ( m_nativeBackdrop != active )
+        {
+            m_nativeBackdrop = active;
+            update();
+        }
+    }
+
+protected:
+    void paintEvent( QPaintEvent* ) override
+    {
+        if ( !m_nativeBackdrop )
+        {
+            return;
+        }
+        QPainter painter( this );
+        painter.setRenderHint( QPainter::Antialiasing, true );
+        painter.setPen( Qt::NoPen );
+        painter.setBrush( QColor( 240, 240, 240 ) );
+        painter.drawRoundedRect( QRectF( rect() ), 4.0, 4.0 );
+    }
+
+private:
+    bool m_nativeBackdrop{ false };
+};
+
+/// 中部左栏：实时外观快切 + 可「注释/启用」一行 QStyle 的原生控件魔法对比卡
 class AppearanceLiveCard final : public ClickableFluentCard
 {
 public:
@@ -1044,11 +1064,11 @@ public:
         : ClickableFluentCard( parent )
     {
         setCursor( Qt::ArrowCursor );
-        setMinimumHeight( 186 );
+        setMinimumHeight( 216 );
 
         auto* lay = new QVBoxLayout( this );
-        lay->setContentsMargins( 18, 16, 18, 16 );
-        lay->setSpacing( 12 );
+        lay->setContentsMargins( 18, 16, 18, 14 );
+        lay->setSpacing( 10 );
 
         // 标题行：官方 3D 图标 + 标题 + 右上角跳转
         auto* header = new QHBoxLayout();
@@ -1056,7 +1076,7 @@ public:
         header->setSpacing( 10 );
         header->addWidget( new HomeImageIcon( QStringLiteral( ":/images/home/icon_palette.png" ), 28, false, this ), 0, Qt::AlignVCenter );
 
-        auto* titleLabel = new QLabel( tr( "实时外观与原生预览" ), this );
+        auto* titleLabel = new QLabel( tr( "实时外观与一行 QStyle 对比" ), this );
         QFont tf         = titleLabel->font();
         tf.setPixelSize( 14 );
         tf.setBold( true );
@@ -1122,61 +1142,83 @@ public:
 
         lay->addWidget( new SubtleDivider( this ) );
 
-        // 下半区：3 个核心原生控件即时响应外观变化
-        auto* previewRow = new QHBoxLayout();
-        previewRow->setContentsMargins( 0, 2, 0, 0 );
+        // 魔法代码开关条：原生只读 QLineEdit + 右侧对比按钮，实时「注释 / 启用」此行 QStyle 观察下方控件变化
+        auto* magicRow = new QHBoxLayout();
+        magicRow->setContentsMargins( 0, 0, 0, 0 );
+        magicRow->setSpacing( 10 );
+
+        m_magicCodeEdit = new QLineEdit( QStringLiteral( "qApp->setStyle( \"FluentUI3\" );" ), this );
+        m_magicCodeEdit->setReadOnly( true );
+        m_magicCodeEdit->setFont( resolveCodeFont( 12 ) );
+        m_magicCodeEdit->setToolTip( tr( "点击右侧按钮注释或启用此行代码，实时对比原生 Qt 与 FluentUI3 效果" ) );
+        magicRow->addWidget( m_magicCodeEdit, 1 );
+
+        m_magicToggleBtn = new QPushButton( tr( "注释对比" ), this );
+        m_magicToggleBtn->setCursor( Qt::PointingHandCursor );
+        m_magicToggleBtn->setMinimumWidth( 96 );
+        magicRow->addWidget( m_magicToggleBtn );
+        lay->addLayout( magicRow );
+
+        // 下半区：局部原生预览舞台（仅这 3 个标准 QWidget 受上方魔法行控制，主窗口始终保持 FluentUI3）
+        m_previewStage = new LivePreviewStage( this );
+        auto* previewRow = new QHBoxLayout( m_previewStage );
+        previewRow->setContentsMargins( 10, 8, 10, 8 );
         previewRow->setSpacing( 16 );
 
-        auto* accentBtn = new QPushButton( tr( "强调按钮" ), this );
-        accentBtn->setProperty( ButtonAccentStyleProperty, true );
-        accentBtn->setCursor( Qt::PointingHandCursor );
-        accentBtn->setMinimumWidth( 88 );
-        previewRow->addWidget( accentBtn );
+        m_previewBtn = new QPushButton( tr( "强调按钮" ), m_previewStage );
+        m_previewBtn->setProperty( ButtonAccentStyleProperty, true );
+        m_previewBtn->setCursor( Qt::PointingHandCursor );
+        m_previewBtn->setMinimumWidth( 88 );
+        previewRow->addWidget( m_previewBtn );
 
-        auto* toggleSwitch = new QCheckBox( tr( "启用" ), this );
-        toggleSwitch->setProperty( SwitchStyleProperty, true );
-        toggleSwitch->setChecked( true );
-        previewRow->addWidget( toggleSwitch );
+        m_previewSwitch = new QCheckBox( tr( "开关" ), m_previewStage );
+        m_previewSwitch->setProperty( SwitchStyleProperty, true );
+        m_previewSwitch->setChecked( true );
+        previewRow->addWidget( m_previewSwitch );
 
-        auto* slider = new QSlider( Qt::Horizontal, this );
-        slider->setRange( 0, 100 );
-        slider->setValue( 68 );
-        slider->setProperty( SliderValueTipProperty, true );
-        slider->setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Fixed );
-        previewRow->addWidget( slider, 1 );
+        m_previewSlider = new QSlider( Qt::Horizontal, m_previewStage );
+        m_previewSlider->setRange( 0, 100 );
+        m_previewSlider->setValue( 68 );
+        m_previewSlider->setProperty( SliderValueTipProperty, true );
+        m_previewSlider->setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Fixed );
+        previewRow->addWidget( m_previewSlider, 1 );
 
-        auto* valLabel = new QLabel( QStringLiteral( "68%" ), this );
-        valLabel->setObjectName( QStringLiteral( "homeMutedText" ) );
-        valLabel->setFixedWidth( 34 );
-        valLabel->setAlignment( Qt::AlignRight | Qt::AlignVCenter );
-        QFont vf = valLabel->font();
+        m_previewValLabel = new QLabel( QStringLiteral( "68%" ), m_previewStage );
+        m_previewValLabel->setObjectName( QStringLiteral( "homeMutedText" ) );
+        m_previewValLabel->setFixedWidth( 34 );
+        m_previewValLabel->setAlignment( Qt::AlignRight | Qt::AlignVCenter );
+        QFont vf = m_previewValLabel->font();
         vf.setPixelSize( 12 );
-        valLabel->setFont( vf );
-        previewRow->addWidget( valLabel );
+        m_previewValLabel->setFont( vf );
+        previewRow->addWidget( m_previewValLabel );
 
-        lay->addLayout( previewRow );
-        lay->addStretch( 1 );
+        lay->addWidget( m_previewStage );
 
-        connect( slider,
+        connect( m_previewSlider,
                  &QSlider::valueChanged,
-                 valLabel,
-                 [ valLabel ]( int v ) { valLabel->setText( QStringLiteral( "%1%" ).arg( v ) ); } );
-        connect( toggleSwitch,
+                 m_previewValLabel,
+                 [ this ]( int v ) { m_previewValLabel->setText( QStringLiteral( "%1%" ).arg( v ) ); } );
+        connect( m_previewSwitch,
                  &QCheckBox::toggled,
                  this,
-                 [ accentBtn, slider ]( bool enabled )
+                 [ this ]( bool enabled )
                  {
-                     accentBtn->setEnabled( enabled );
-                     slider->setEnabled( enabled );
+                     m_previewBtn->setEnabled( enabled );
+                     m_previewSlider->setEnabled( enabled );
                  } );
-        connect( accentBtn,
+        connect( m_previewBtn,
                  &QPushButton::clicked,
-                 slider,
-                 [ slider ]()
+                 m_previewSlider,
+                 [ this ]()
                  {
-                     const int next = slider->value() >= 90 ? 25 : qMin( 100, slider->value() + 15 );
-                     slider->setValue( next );
+                     const int next = m_previewSlider->value() >= 90 ? 25 : qMin( 100, m_previewSlider->value() + 15 );
+                     m_previewSlider->setValue( next );
                  } );
+
+        connect( m_magicToggleBtn,
+                 &QPushButton::clicked,
+                 this,
+                 [ this ]() { setPreviewFluentEnabled( !m_previewFluentEnabled ); } );
 
         connect( m_themeTab,
                  &QTabBar::currentChanged,
@@ -1200,7 +1242,36 @@ public:
                  } );
     }
 
+    ~AppearanceLiveCard() override
+    {
+        // 先解除子控件对 m_fallbackStyle 的引用再析构，杜绝悬空指针
+        for ( QWidget* w : previewWidgets() )
+        {
+            if ( w )
+            {
+                w->setStyle( nullptr );
+            }
+        }
+    }
+
     SubtleLinkButton* settingsButton() const { return m_settingsBtn; }
+
+    void refreshTheme()
+    {
+        refreshMagicCodeEditStyle();
+        if ( !m_previewFluentEnabled && m_fallbackStyle )
+        {
+            // 全局主题刷新后保持局部原生对比区的经典黑字可读性
+            const QPalette nativePal = m_fallbackStyle->standardPalette();
+            for ( QWidget* w : previewWidgets() )
+            {
+                if ( w )
+                {
+                    w->setPalette( nativePal );
+                }
+            }
+        }
+    }
 
     void syncState( bool dark, int bgMode, const QColor& accentColor )
     {
@@ -1231,11 +1302,111 @@ public:
     std::function<void( const QColor& )> onAccentSelected;
 
 private:
+    QVector<QWidget*> previewWidgets() const { return { m_previewBtn, m_previewSwitch, m_previewSlider, m_previewValLabel }; }
+
+    void refreshMagicCodeEditStyle()
+    {
+        QFont f = resolveCodeFont( 12 );
+        f.setItalic( !m_previewFluentEnabled );
+        m_magicCodeEdit->setFont( f );
+
+        if ( m_previewFluentEnabled )
+        {
+            m_magicCodeEdit->setText( QStringLiteral( "qApp->setStyle( \"FluentUI3\" );" ) );
+            m_magicCodeEdit->setPalette( QPalette() );
+        }
+        else
+        {
+            m_magicCodeEdit->setText( QStringLiteral( "// qApp->setStyle( \"FluentUI3\" );" ) );
+            QPalette pal = palette();
+            pal.setColor( QPalette::Text, isDarkTheme( pal ) ? QColor( QStringLiteral( "#6A9955" ) ) : QColor( QStringLiteral( "#008000" ) ) );
+            m_magicCodeEdit->setPalette( pal );
+        }
+        m_magicCodeEdit->setCursorPosition( 0 );
+    }
+
+    void setPreviewFluentEnabled( bool enabled )
+    {
+        if ( m_previewFluentEnabled == enabled )
+        {
+            return;
+        }
+        m_previewFluentEnabled = enabled;
+        refreshMagicCodeEditStyle();
+
+        if ( !enabled && !m_fallbackStyle )
+        {
+            QStyle* created = QStyleFactory::create( QStringLiteral( "windowsvista" ) );
+            if ( !created )
+            {
+                created = QStyleFactory::create( QStringLiteral( "windows" ) );
+            }
+            if ( !created )
+            {
+                created = QStyleFactory::create( QStringLiteral( "fusion" ) );
+            }
+            m_fallbackStyle.reset( created );
+        }
+
+        if ( enabled || !m_fallbackStyle )
+        {
+            m_previewStage->setNativeBackdrop( false );
+            for ( QWidget* w : previewWidgets() )
+            {
+                if ( w )
+                {
+                    w->setStyle( nullptr );
+                    w->setPalette( QPalette() );
+                    if ( QStyle* s = w->style() )
+                    {
+                        s->unpolish( w );
+                        s->polish( w );
+                    }
+                    w->update();
+                }
+            }
+            refreshMutedLabels( m_previewStage );
+            m_magicToggleBtn->setText( tr( "注释对比" ) );
+            m_magicToggleBtn->setProperty( ButtonAccentStyleProperty, false );
+        }
+        else
+        {
+            m_previewStage->setNativeBackdrop( true );
+            const QPalette nativePal = m_fallbackStyle->standardPalette();
+            for ( QWidget* w : previewWidgets() )
+            {
+                if ( w )
+                {
+                    w->setStyle( m_fallbackStyle.get() );
+                    w->setPalette( nativePal );
+                    w->update();
+                }
+            }
+            m_magicToggleBtn->setText( tr( "启用 FluentUI3" ) );
+            m_magicToggleBtn->setProperty( ButtonAccentStyleProperty, true );
+        }
+
+        // 刷新按钮 accent 动态属性外观
+        m_magicToggleBtn->style()->unpolish( m_magicToggleBtn );
+        m_magicToggleBtn->style()->polish( m_magicToggleBtn );
+        m_magicToggleBtn->update();
+    }
+
     SubtleLinkButton* m_settingsBtn{ nullptr };
     QTabBar* m_themeTab{ nullptr };
     QTabBar* m_bgTab{ nullptr };
     QVector<AccentDotButton*> m_dots;
     bool m_syncing{ false };
+
+    QLineEdit* m_magicCodeEdit{ nullptr };
+    QPushButton* m_magicToggleBtn{ nullptr };
+    LivePreviewStage* m_previewStage{ nullptr };
+    QPushButton* m_previewBtn{ nullptr };
+    QCheckBox* m_previewSwitch{ nullptr };
+    QSlider* m_previewSlider{ nullptr };
+    QLabel* m_previewValLabel{ nullptr };
+    std::unique_ptr<QStyle> m_fallbackStyle;
+    bool m_previewFluentEnabled{ true };
 };
 
 /// 中部右栏：本机实时系统遥测卡（同款 ClickableFluentCard + 官方 3D 图表图标 + 平滑面积折线图）
@@ -1246,7 +1417,7 @@ public:
         : ClickableFluentCard( parent )
     {
         setCursor( Qt::ArrowCursor );
-        setMinimumHeight( 186 );
+        setMinimumHeight( 216 );
 
         auto* lay = new QVBoxLayout( this );
         lay->setContentsMargins( 18, 16, 18, 14 );
@@ -1307,7 +1478,7 @@ public:
 
         m_sparkline = new MinimalSparkline( this );
         m_sparkline->setAttribute( Qt::WA_TransparentForMouseEvents, true );
-        lay->addWidget( m_sparkline );
+        lay->addWidget( m_sparkline, 1 );
     }
 
     SubtleLinkButton* monitorButton() const { return m_monitorBtn; }
@@ -1841,6 +2012,10 @@ void PageHome::refreshThemeStyles()
     }
     syncAppearanceFromApp();
     refreshMutedLabels( m_contentWidget );
+    if ( auto* appearance = static_cast<AppearanceLiveCard*>( m_appearancePreviewCard ) )
+    {
+        appearance->refreshTheme();
+    }
     if ( m_borderOverlay )
     {
         m_borderOverlay->update();
