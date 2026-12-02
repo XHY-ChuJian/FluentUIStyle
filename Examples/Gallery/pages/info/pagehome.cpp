@@ -363,102 +363,6 @@ protected:
     }
 };
 
-/// 抗锯齿圆形强调色圆点按钮（零 QSS，双环选中态）
-class AccentDotButton final : public QWidget
-{
-public:
-    AccentDotButton( const QColor& displayColor, const QColor& applyColor, const QString& tooltip, QWidget* parent = nullptr )
-        : QWidget( parent )
-        , m_displayColor( displayColor )
-        , m_applyColor( applyColor )
-    {
-        setFixedSize( 24, 24 );
-        setCursor( Qt::PointingHandCursor );
-        setToolTip( tooltip );
-        setAutoFillBackground( false );
-        setAttribute( Qt::WA_StyledBackground, false );
-        setAttribute( Qt::WA_Hover, true );
-    }
-
-    QColor applyColor() const { return m_applyColor; }
-
-    void setSelected( bool selected )
-    {
-        if ( m_selected != selected )
-        {
-            m_selected = selected;
-            update();
-        }
-    }
-
-    std::function<void( const QColor& )> onClicked;
-
-protected:
-#if QT_VERSION >= QT_VERSION_CHECK( 6, 0, 0 )
-    void enterEvent( QEnterEvent* event ) override
-#else
-    void enterEvent( QEvent* event ) override
-#endif
-    {
-        m_hovered = true;
-        update();
-        QWidget::enterEvent( event );
-    }
-
-    void leaveEvent( QEvent* event ) override
-    {
-        m_hovered = false;
-        update();
-        QWidget::leaveEvent( event );
-    }
-
-    void mouseReleaseEvent( QMouseEvent* event ) override
-    {
-        if ( event && event->button() == Qt::LeftButton && rect().contains( event->pos() ) )
-        {
-            if ( onClicked )
-            {
-                onClicked( m_applyColor );
-            }
-            event->accept();
-            return;
-        }
-        QWidget::mouseReleaseEvent( event );
-    }
-
-    void paintEvent( QPaintEvent* ) override
-    {
-        QPainter painter( this );
-        painter.setRenderHint( QPainter::Antialiasing, true );
-
-        const QRectF bounds = QRectF( rect() ).adjusted( 1.5, 1.5, -1.5, -1.5 );
-        if ( m_selected )
-        {
-            painter.setBrush( Qt::NoBrush );
-            painter.setPen( QPen( m_displayColor, 1.8 ) );
-            painter.drawEllipse( bounds );
-        }
-        else if ( m_hovered )
-        {
-            const bool dark = isDarkTheme( palette() );
-            painter.setBrush( Qt::NoBrush );
-            painter.setPen( QPen( dark ? QColor( 255, 255, 255, 95 ) : QColor( 0, 0, 0, 55 ), 1.2 ) );
-            painter.drawEllipse( bounds );
-        }
-
-        const qreal inset = m_selected ? 4.8 : ( m_hovered ? 3.2 : 3.8 );
-        painter.setPen( Qt::NoPen );
-        painter.setBrush( m_displayColor );
-        painter.drawEllipse( QRectF( rect() ).adjusted( inset, inset, -inset, -inset ) );
-    }
-
-private:
-    QColor m_displayColor;
-    QColor m_applyColor;
-    bool m_selected{ false };
-    bool m_hovered{ false };
-};
-
 /// 优选现代编程等宽字体（告别 Windows 默认 FixedFont 宋体/Courier New）
 QFont resolveCodeFont( int pixelSize = 13 )
 {
@@ -645,13 +549,21 @@ private:
         if ( m_copied )
         {
             m_copyBtn->setText( tr( "已复制" ) );
-            m_copyBtn->setIcon( ExFontIcon::instance()->getIcon( SegoeIcon::CheckMark, 12, resolveAccentColor( palette() ) ) );
+            m_copyBtn->setIcon( QIcon() );
+            m_copyBtn->setProperty( IconGlyphProperty, ExFontIcon::iconChar( SegoeIcon::CheckMark ) );
+            QPalette pal;
+            pal.setColor( QPalette::ButtonText, resolveAccentColor( qApp ? qApp->palette() : palette() ) );
+            m_copyBtn->setPalette( pal );
         }
         else
         {
             m_copyBtn->setText( tr( "复制" ) );
-            m_copyBtn->setIcon( ExFontIcon::instance()->getIcon( SegoeIcon::Copy, 12, palette().color( QPalette::WindowText ) ) );
+            m_copyBtn->setIcon( QIcon() );
+            m_copyBtn->setProperty( IconGlyphProperty, ExFontIcon::iconChar( SegoeIcon::Copy ) );
+            m_copyBtn->setPalette( QPalette() );
         }
+        m_copyBtn->updateGeometry();
+        m_copyBtn->update();
     }
 
     QToolButton* m_copyBtn{ nullptr };
@@ -1094,6 +1006,7 @@ public:
         controlsRow->setSpacing( 10 );
 
         m_themeTab = new QTabBar( this );
+        m_themeTab->setAttribute( Qt::WA_StyledBackground, false );
         m_themeTab->setProperty( TabBarStyleProperty, Segmented_WinUI3 );
         m_themeTab->setExpanding( false );
         m_themeTab->addTab( tr( "浅色" ) );
@@ -1101,6 +1014,7 @@ public:
         controlsRow->addWidget( m_themeTab );
 
         m_bgTab = new QTabBar( this );
+        m_bgTab->setAttribute( Qt::WA_StyledBackground, false );
         m_bgTab->setProperty( TabBarStyleProperty, Segmented_WinUI3 );
         m_bgTab->setExpanding( false );
         m_bgTab->addTab( tr( "标准" ) );
@@ -1108,35 +1022,27 @@ public:
         m_bgTab->addTab( QStringLiteral( "DWM" ) );
         controlsRow->addWidget( m_bgTab );
 
-        controlsRow->addSpacing( 4 );
-
         struct AccentPreset
         {
-            QColor displayColor;
             QColor applyColor;
             QString name;
         };
         const QList<AccentPreset> presets = {
-            { QColor( QStringLiteral( "#0078D4" ) ), QColor(), tr( "默认蓝" ) },
-            { QColor( QStringLiteral( "#00B7C3" ) ), QColor( QStringLiteral( "#00B7C3" ) ), tr( "湖青" ) },
-            { QColor( QStringLiteral( "#107C10" ) ), QColor( QStringLiteral( "#107C10" ) ), tr( "森绿" ) },
-            { QColor( QStringLiteral( "#881798" ) ), QColor( QStringLiteral( "#881798" ) ), tr( "紫罗兰" ) },
-            { QColor( QStringLiteral( "#E3008C" ) ), QColor( QStringLiteral( "#E3008C" ) ), tr( "品红" ) },
-            { QColor( QStringLiteral( "#FF8C00" ) ), QColor( QStringLiteral( "#FF8C00" ) ), tr( "琥珀橙" ) },
+            { QColor(), tr( "默认" ) },
+            { QColor( QStringLiteral( "#107C10" ) ), tr( "森绿" ) },
+            { QColor( QStringLiteral( "#E3008C" ) ), tr( "品红" ) },
         };
+        m_accentTab = new QTabBar( this );
+        m_accentTab->setAttribute( Qt::WA_StyledBackground, false );
+        m_accentTab->setProperty( TabBarStyleProperty, Segmented_WinUI3 );
+        m_accentTab->setExpanding( false );
+        m_accentPresets.clear();
         for ( const AccentPreset& preset : presets )
         {
-            auto* dot      = new AccentDotButton( preset.displayColor, preset.applyColor, preset.name, this );
-            dot->onClicked = [ this ]( const QColor& color )
-            {
-                if ( onAccentSelected )
-                {
-                    onAccentSelected( color );
-                }
-            };
-            m_dots.push_back( dot );
-            controlsRow->addWidget( dot );
+            m_accentTab->addTab( preset.name );
+            m_accentPresets.push_back( preset.applyColor );
         }
+        controlsRow->addWidget( m_accentTab );
         controlsRow->addStretch( 1 );
         lay->addLayout( controlsRow );
 
@@ -1240,6 +1146,16 @@ public:
                          onBgModeSelected( index );
                      }
                  } );
+        connect( m_accentTab,
+                 &QTabBar::currentChanged,
+                 this,
+                 [ this ]( int index )
+                 {
+                     if ( !m_syncing && index >= 0 && index < m_accentPresets.size() && onAccentSelected )
+                     {
+                         onAccentSelected( m_accentPresets[ index ] );
+                     }
+                 } );
     }
 
     ~AppearanceLiveCard() override
@@ -1279,20 +1195,28 @@ public:
         m_themeTab->setCurrentIndex( dark ? 1 : 0 );
         m_bgTab->setCurrentIndex( qBound( 0, bgMode, m_bgTab->count() - 1 ) );
 
-        bool matched = false;
-        for ( AccentDotButton* dot : m_dots )
+        int matchedIndex = -1;
+        for ( int i = 0; i < m_accentPresets.size(); ++i )
         {
-            const bool isMatch = ( !accentColor.isValid() && !dot->applyColor().isValid() )
-                                 || ( accentColor.isValid() && dot->applyColor().isValid()
-                                      && accentColor.name( QColor::HexRgb ).compare( dot->applyColor().name( QColor::HexRgb ),
-                                                                                     Qt::CaseInsensitive )
-                                             == 0 );
-            dot->setSelected( isMatch );
-            matched = matched || isMatch;
+            const QColor& preset = m_accentPresets[ i ];
+            const bool isMatch   = ( !accentColor.isValid() && !preset.isValid() )
+                                   || ( accentColor.isValid() && preset.isValid()
+                                        && accentColor.name( QColor::HexRgb ).compare( preset.name( QColor::HexRgb ),
+                                                                                       Qt::CaseInsensitive )
+                                               == 0 );
+            if ( isMatch )
+            {
+                matchedIndex = i;
+                break;
+            }
         }
-        if ( !matched && !m_dots.isEmpty() && !accentColor.isValid() )
+        if ( matchedIndex < 0 && !accentColor.isValid() && !m_accentPresets.isEmpty() )
         {
-            m_dots.first()->setSelected( true );
+            matchedIndex = 0;
+        }
+        if ( matchedIndex >= 0 && m_accentTab->currentIndex() != matchedIndex )
+        {
+            m_accentTab->setCurrentIndex( matchedIndex );
         }
         m_syncing = false;
     }
@@ -1395,7 +1319,8 @@ private:
     SubtleLinkButton* m_settingsBtn{ nullptr };
     QTabBar* m_themeTab{ nullptr };
     QTabBar* m_bgTab{ nullptr };
-    QVector<AccentDotButton*> m_dots;
+    QTabBar* m_accentTab{ nullptr };
+    QVector<QColor> m_accentPresets;
     bool m_syncing{ false };
 
     QLineEdit* m_magicCodeEdit{ nullptr };
