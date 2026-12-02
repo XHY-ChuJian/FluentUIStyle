@@ -740,7 +740,7 @@ public:
         subLabel->setFont( subFont );
         root->addWidget( subLabel );
 
-        root->addSpacing( 18 );
+        root->addSpacing( 30 );
 
         auto* cardRow = new QHBoxLayout();
         cardRow->setContentsMargins( 0, 0, 0, 0 );
