@@ -8,8 +8,10 @@
 #include <QFileIconProvider>
 #include <QFileInfo>
 #include <QFont>
+#include <QHash>
 #include <QHeaderView>
 #include <QIcon>
+#include <QPixmap>
 #include <QSettings>
 #include <QSet>
 #include <QSize>
@@ -77,7 +79,52 @@ QString normalizeDisplayIconPath(QString value)
     return value;
 }
 
-QIcon iconFromDisplayIcon(const QString &displayIcon)
+// 将延迟加载的 QWindowsFileIconEngine 烘焙为纯内存静态 QPixmap 图标，避免每帧滚动重绘同步阻塞读盘
+QIcon bakeStaticIcon(const QFileInfo &fi,
+                     QFileIconProvider &provider,
+                     QHash<QString, QIcon> &iconCache,
+                     qreal dpr)
+{
+    const QString cacheKey = fi.absoluteFilePath().toLower();
+    if (const auto it = iconCache.constFind(cacheKey); it != iconCache.constEnd())
+    {
+        return it.value();
+    }
+
+    QIcon result;
+    const QIcon rawIcon = provider.icon(fi);
+    if (!rawIcon.isNull())
+    {
+        const qreal effectiveDpr = qMax<qreal>(1.0, dpr);
+        const int targetPx       = qMax(20, qRound(20.0 * effectiveDpr));
+        const int fetchPx        = qMax(32, targetPx);
+
+        QPixmap pix = rawIcon.pixmap(QSize(fetchPx, fetchPx));
+        if (pix.isNull())
+        {
+            pix = rawIcon.pixmap(QSize(20, 20));
+        }
+        if (!pix.isNull())
+        {
+            pix.setDevicePixelRatio(1.0);
+            if (pix.width() != targetPx || pix.height() != targetPx)
+            {
+                pix = QPixmap::fromImage(
+                    pix.toImage().scaled(targetPx, targetPx, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+            }
+            pix.setDevicePixelRatio(effectiveDpr);
+            result = QIcon(pix);
+        }
+    }
+
+    iconCache.insert(cacheKey, result);
+    return result;
+}
+
+QIcon iconFromDisplayIcon(const QString &displayIcon,
+                          QFileIconProvider &provider,
+                          QHash<QString, QIcon> &iconCache,
+                          qreal dpr)
 {
     const QString path = normalizeDisplayIconPath(displayIcon);
     if (path.isEmpty())
@@ -91,8 +138,7 @@ QIcon iconFromDisplayIcon(const QString &displayIcon)
         return {};
     }
 
-    QFileIconProvider provider;
-    return provider.icon(fi);
+    return bakeStaticIcon(fi, provider, iconCache, dpr);
 }
 
 QString executablePathFromCommandLine(QString value)
@@ -134,9 +180,12 @@ QString executablePathFromCommandLine(QString value)
     return fi.absoluteFilePath();
 }
 
-QIcon iconFromSoftwareInfo(const InstalledSoftwareInfo &info)
+QIcon iconFromSoftwareInfo(const InstalledSoftwareInfo &info,
+                           QFileIconProvider &provider,
+                           QHash<QString, QIcon> &iconCache,
+                           qreal dpr)
 {
-    if (const QIcon icon = iconFromDisplayIcon(info.displayIcon); !icon.isNull())
+    if (const QIcon icon = iconFromDisplayIcon(info.displayIcon, provider, iconCache, dpr); !icon.isNull())
     {
         return icon;
     }
@@ -144,15 +193,13 @@ QIcon iconFromSoftwareInfo(const InstalledSoftwareInfo &info)
     const QString uninstallExe = executablePathFromCommandLine(info.uninstallString);
     if (!uninstallExe.isEmpty())
     {
-        QFileIconProvider provider;
-        return provider.icon(QFileInfo(uninstallExe));
+        return bakeStaticIcon(QFileInfo(uninstallExe), provider, iconCache, dpr);
     }
 
     const QString quietExe = executablePathFromCommandLine(info.quietUninstallString);
     if (!quietExe.isEmpty())
     {
-        QFileIconProvider provider;
-        return provider.icon(QFileInfo(quietExe));
+        return bakeStaticIcon(QFileInfo(quietExe), provider, iconCache, dpr);
     }
 
     const QString loc = info.installLocation.trimmed();
@@ -165,8 +212,7 @@ QIcon iconFromSoftwareInfo(const InstalledSoftwareInfo &info)
                                                             QDir::Files | QDir::NoDotAndDotDot);
             if (!exeList.isEmpty())
             {
-                QFileIconProvider provider;
-                return provider.icon(exeList.first());
+                return bakeStaticIcon(exeList.first(), provider, iconCache, dpr);
             }
         }
     }
@@ -306,11 +352,15 @@ void PageInstalledSoftware::initialize()
     const QList<InstalledSoftwareInfo> softwareList = queryInstalledSoftwareList();
     table->setRowCount(softwareList.size());
 
+    QFileIconProvider iconProvider;
+    QHash<QString, QIcon> iconCache;
+    const qreal dpr = qMax<qreal>(1.0, table->devicePixelRatioF());
+
     for (int row = 0; row < softwareList.size(); ++row)
     {
         const InstalledSoftwareInfo &app = softwareList.at(row);
         QTableWidgetItem *nameItem = new QTableWidgetItem(app.name);
-        const QIcon appIcon = iconFromSoftwareInfo(app);
+        const QIcon appIcon = iconFromSoftwareInfo(app, iconProvider, iconCache, dpr);
         if (!appIcon.isNull())
         {
             nameItem->setIcon(appIcon);

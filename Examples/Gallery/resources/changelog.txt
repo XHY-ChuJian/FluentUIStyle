@@ -7,6 +7,9 @@
 6. ExWidgets 新增 Qt Designer 插件，支持可视化拖拽设计
 7. ExWinUINavigationView 内置侧边栏折叠/展开按钮
 8. 新增 qt-fluentui3 开发指南与 Agent Skill
+9. Gallery 表格页新增内嵌基础控件示例与进度动画，优化已安装软件图标缓存与滚动流畅度
+10. FluentUI3Style 优化按钮与强调色按钮状态反馈、过渡动画及滚动条绘制性能
+11. FluentUI3Style 修复表头网格对齐、切暗色首次悬停闪白与表格内 QComboBox 异常背景问题
 
 【更新内容2026-10-26】
 1. 新增 ExLyricsWidget 平滑歌词控件

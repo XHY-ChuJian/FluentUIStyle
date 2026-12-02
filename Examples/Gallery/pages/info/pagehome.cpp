@@ -29,6 +29,7 @@
 #include <QPainterPath>
 #include <QPalette>
 #include <QPixmap>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QScrollArea>
@@ -229,52 +230,83 @@ private:
     bool m_pressed{ false };
 };
 
-/// 高清官方 3D PNG 图标控件（支持暗色主题可选反色）
+/// 高清官方 3D PNG 图标控件（物理像素面积平均降采样 + 安全边距防小数 DPI 裁剪，支持暗色主题反色）
 class HomeImageIcon final : public QWidget
 {
 public:
+    static constexpr int kSafePad = 1;
+
     HomeImageIcon( const QString& iconPath, int boxSize, bool invertInDark = false, QWidget* parent = nullptr )
         : QWidget( parent )
+        , m_contentSize( boxSize )
         , m_invertInDark( invertInDark )
     {
-        setFixedSize( boxSize, boxSize );
+        setFixedSize( boxSize + kSafePad * 2, boxSize + kSafePad * 2 );
         setAutoFillBackground( false );
         setAttribute( Qt::WA_StyledBackground, false );
         setAttribute( Qt::WA_TransparentForMouseEvents, true );
 
-        m_lightPixmap = QPixmap( iconPath );
-        if ( m_invertInDark && !m_lightPixmap.isNull() )
+        m_lightImage.load( iconPath );
+        if ( m_invertInDark && !m_lightImage.isNull() )
         {
-            QImage darkImg = m_lightPixmap.toImage().convertToFormat( QImage::Format_ARGB32 );
-            darkImg.invertPixels( QImage::InvertRgb );
-            m_darkPixmap = QPixmap::fromImage( darkImg );
+            m_darkImage = m_lightImage.convertToFormat( QImage::Format_ARGB32 );
+            m_darkImage.invertPixels( QImage::InvertRgb );
         }
     }
 
 protected:
     void paintEvent( QPaintEvent* ) override
     {
-        const bool dark    = isDarkTheme( palette() );
-        const QPixmap& pix = ( dark && m_invertInDark && !m_darkPixmap.isNull() ) ? m_darkPixmap : m_lightPixmap;
-        if ( pix.isNull() )
+        const bool dark   = isDarkTheme( palette() );
+        const QImage& img = ( dark && m_invertInDark && !m_darkImage.isNull() ) ? m_darkImage : m_lightImage;
+        if ( img.isNull() || width() <= 0 || height() <= 0 )
         {
             return;
         }
 
+        const qreal dpr = qMax<qreal>( 1.0, devicePixelRatioF() );
+        if ( m_cachedPixmap.isNull() || m_cachedSize != size() || m_cachedDark != dark || !qFuzzyCompare( m_cachedDpr, dpr ) )
+        {
+            rebuildCache( img, dark, dpr );
+        }
+
+        if ( m_cachedPixmap.isNull() )
+        {
+            return;
+        }
+
+        const QSizeF logicalSize = QSizeF( m_cachedPixmap.size() ) / dpr;
+        const QPointF origin( ( width() - logicalSize.width() ) * 0.5,
+                              ( height() - logicalSize.height() ) * 0.5 );
+
         QPainter painter( this );
-        painter.setRenderHints( QPainter::Antialiasing | QPainter::SmoothPixmapTransform );
-        const QSizeF targetSize = QSizeF( pix.size() ).scaled( QSizeF( size() ), Qt::KeepAspectRatio );
-        const QRectF targetRect( ( width() - targetSize.width() ) / 2.0,
-                                 ( height() - targetSize.height() ) / 2.0,
-                                 targetSize.width(),
-                                 targetSize.height() );
-        painter.drawPixmap( targetRect, pix, QRectF( pix.rect() ) );
+        painter.setRenderHint( QPainter::SmoothPixmapTransform, true );
+        painter.drawPixmap( origin, m_cachedPixmap );
     }
 
 private:
-    QPixmap m_lightPixmap;
-    QPixmap m_darkPixmap;
+    void rebuildCache( const QImage& img, bool dark, qreal dpr )
+    {
+        m_cachedSize = size();
+        m_cachedDark = dark;
+        m_cachedDpr  = dpr;
+
+        const int physSide  = qMax( 1, qFloor( m_contentSize * dpr ) );
+        const QSize targetPhys( physSide, physSide );
+        // Qt::SmoothTransformation 在大倍率缩小时走面积平均降采样，避免 drawPixmap 直接双线性采样发虚
+        const QImage scaled = img.scaled( targetPhys, Qt::KeepAspectRatio, Qt::SmoothTransformation );
+        m_cachedPixmap      = QPixmap::fromImage( scaled );
+        m_cachedPixmap.setDevicePixelRatio( dpr );
+    }
+
+    QImage m_lightImage;
+    QImage m_darkImage;
+    QPixmap m_cachedPixmap;
+    QSize m_cachedSize;
+    int m_contentSize{ 48 };
     bool m_invertInDark{ false };
+    bool m_cachedDark{ false };
+    qreal m_cachedDpr{ 0.0 };
 };
 
 /// 卡片右上角精致强调色圆点
@@ -411,11 +443,11 @@ public:
         lay->setContentsMargins( 18, 18, 16, 14 );
         lay->setSpacing( 0 );
 
-        // 顶部图标与前两张卡完全对齐（46x46），右侧对齐复制按钮
+        // 顶部图标与前两张卡完全对齐（48x48），右侧对齐复制按钮
         auto* topRow = new QHBoxLayout();
         topRow->setContentsMargins( 0, 0, 0, 0 );
         topRow->setSpacing( 0 );
-        topRow->addWidget( new HomeImageIcon( QStringLiteral( ":/images/home/hero_code.png" ), 46, false, this ), 0, Qt::AlignLeft );
+        topRow->addWidget( new HomeImageIcon( QStringLiteral( ":/images/home/hero_code.png" ), 48, false, this ), 0, Qt::AlignLeft );
         topRow->addStretch( 1 );
 
         m_copyBtn = new QToolButton( this );
@@ -426,7 +458,7 @@ public:
         topRow->addWidget( m_copyBtn, 0, Qt::AlignTop | Qt::AlignRight );
         lay->addLayout( topRow );
 
-        lay->addSpacing( 14 );
+        lay->addSpacing( 12 );
 
         auto* titleRow = new QHBoxLayout();
         titleRow->setContentsMargins( 0, 0, 0, 0 );
@@ -832,8 +864,8 @@ private:
         lay->setContentsMargins( 18, 18, 16, 14 );
         lay->setSpacing( 0 );
 
-        lay->addWidget( new HomeImageIcon( iconPath, 46, invertInDark, card ), 0, Qt::AlignLeft );
-        lay->addSpacing( 14 );
+        lay->addWidget( new HomeImageIcon( iconPath, 48, invertInDark, card ), 0, Qt::AlignLeft );
+        lay->addSpacing( 12 );
 
         auto* titleLabel = new QLabel( title, card );
         QFont tf         = titleLabel->font();
@@ -1098,6 +1130,19 @@ public:
         m_previewValLabel->setFont( vf );
         previewRow->addWidget( m_previewValLabel );
 
+        m_previewRing = new QProgressBar( m_previewStage );
+        m_previewRing->setRange( 0, 0 );
+        m_previewRing->setTextVisible( false );
+        m_previewRing->setFixedSize( 32, 32 );
+        m_previewRing->setProperty( ProgressBarStyleProperty, ProgressBarRing );
+        m_previewRing->setProperty( ProgressBarThicknessProperty, 3.5 );
+        if ( QStyle* s = m_previewRing->style() )
+        {
+            s->unpolish( m_previewRing );
+            s->polish( m_previewRing );
+        }
+        previewRow->addWidget( m_previewRing, 0, Qt::AlignVCenter );
+
         lay->addWidget( m_previewStage );
 
         connect( m_previewSlider,
@@ -1111,6 +1156,10 @@ public:
                  {
                      m_previewBtn->setEnabled( enabled );
                      m_previewSlider->setEnabled( enabled );
+                     if ( m_previewRing )
+                     {
+                         m_previewRing->setEnabled( enabled );
+                     }
                  } );
         connect( m_previewBtn,
                  &QPushButton::clicked,
@@ -1226,7 +1275,10 @@ public:
     std::function<void( const QColor& )> onAccentSelected;
 
 private:
-    QVector<QWidget*> previewWidgets() const { return { m_previewBtn, m_previewSwitch, m_previewSlider, m_previewValLabel }; }
+    QVector<QWidget*> previewWidgets() const
+    {
+        return { m_previewBtn, m_previewSwitch, m_previewSlider, m_previewValLabel, m_previewRing };
+    }
 
     void refreshMagicCodeEditStyle()
     {
@@ -1330,6 +1382,7 @@ private:
     QCheckBox* m_previewSwitch{ nullptr };
     QSlider* m_previewSlider{ nullptr };
     QLabel* m_previewValLabel{ nullptr };
+    QProgressBar* m_previewRing{ nullptr };
     std::unique_ptr<QStyle> m_fallbackStyle;
     bool m_previewFluentEnabled{ true };
 };

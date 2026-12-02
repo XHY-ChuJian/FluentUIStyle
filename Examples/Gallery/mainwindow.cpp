@@ -90,6 +90,7 @@
 #include <QSignalBlocker>
 #include <QSizePolicy>
 #include <QSpinBox>
+#include <QStackedWidget>
 #include <QStatusBar>
 #include <QStyle>
 #include <QStyleFactory>
@@ -112,6 +113,7 @@
 // Project Headers
 #include <excombobox.h>
 #include <exexpander.h>
+#include <exfonticon.h>
 #include <exinfobarhost.h>
 #include <exmessagebox.h>
 #include <exnavtreewidget.h>
@@ -128,6 +130,7 @@
 #include "pagerangeslider.h"
 #include "pagesegoeicongallery.h"
 #include "pagetab.h"
+#include "pagetablewidgets.h"
 
 #include "font-icon/fonticon.h"
 
@@ -1136,14 +1139,107 @@ void MainWindow::initializeComponents()
     // Initialize sub-components
     rebuildMenuAndToolBar();
     initializeNavigationView();
+    if ( ui->gridLayout_5 && ui->frame_3 )
+    {
+        ui->gridLayout_5->removeWidget( ui->label_16 );
+        ui->gridLayout_5->removeWidget( ui->tableWidget );
+
+        auto* headerLayout = new QHBoxLayout();
+        headerLayout->setContentsMargins( 0, 0, 0, 0 );
+        headerLayout->setSpacing( 12 );
+        headerLayout->addWidget( ui->label_16, 0, Qt::AlignVCenter );
+        headerLayout->addStretch( 1 );
+
+        m_tableProgressAnimBtn = new QPushButton( tr( "进度动画" ), ui->frame_3 );
+        m_tableProgressAnimBtn->setIconSize( QSize( 12, 12 ) );
+        m_tableProgressAnimBtn->setProperty( IconGlyphProperty, ExFontIcon::iconChar( SegoeIcon::Play ) );
+        m_tableProgressAnimBtn->setVisible( false );
+        headerLayout->addWidget( m_tableProgressAnimBtn, 0, Qt::AlignVCenter );
+
+        m_tableTabBar = new QTabBar( ui->frame_3 );
+        m_tableTabBar->setProperty( TabBarStyleProperty, Segmented_WinUI3 );
+        m_tableTabBar->setAttribute( Qt::WA_StyledBackground, true );
+        m_tableTabBar->setAutoFillBackground( false );
+        m_tableTabBar->setDrawBase( false );
+        m_tableTabBar->setExpanding( false );
+        m_tableTabBar->setSizePolicy( QSizePolicy::Maximum, QSizePolicy::Fixed );
+        m_tableTabBar->addTab( tr( "已安装软件" ) );
+        m_tableTabBar->addTab( tr( "内嵌基础控件" ) );
+        headerLayout->addWidget( m_tableTabBar, 0, Qt::AlignRight | Qt::AlignVCenter );
+        ui->gridLayout_5->addLayout( headerLayout, 0, 0 );
+
+        m_tableStack = new QStackedWidget( ui->frame_3 );
+        m_tableStack->setAutoFillBackground( false );
+        m_tableStack->setAttribute( Qt::WA_StyledBackground, false );
+        m_embeddedWidgetsTable = new QTableWidget( m_tableStack );
+        m_tableStack->addWidget( ui->tableWidget );
+        m_tableStack->addWidget( m_embeddedWidgetsTable );
+        ui->gridLayout_5->addWidget( m_tableStack, 1, 0 );
+    }
+
     m_installedSoftwareTable = new PageInstalledSoftware( ui->tableWidget, this );
-    // 延迟加载已安装软件列表：在用户首次切换到表格页或启动空闲后预热，避免阻塞程序冷启动
+    m_embeddedWidgetsTablePage =
+        m_embeddedWidgetsTable ? new PageTableWidgets( m_embeddedWidgetsTable, this ) : nullptr;
+    if ( m_tableProgressAnimBtn && m_embeddedWidgetsTablePage )
+    {
+        connect( m_tableProgressAnimBtn,
+                 &QPushButton::clicked,
+                 m_embeddedWidgetsTablePage,
+                 &PageTableWidgets::toggleProgressAnimation );
+        connect( m_embeddedWidgetsTablePage,
+                 &PageTableWidgets::progressAnimationRunningChanged,
+                 this,
+                 [ this ]( bool running ) {
+                     if ( !m_tableProgressAnimBtn )
+                     {
+                         return;
+                     }
+                     m_tableProgressAnimBtn->setText( running ? tr( "停止动画" ) : tr( "进度动画" ) );
+                     m_tableProgressAnimBtn->setProperty(
+                         IconGlyphProperty, ExFontIcon::iconChar( running ? SegoeIcon::Stop : SegoeIcon::Play ) );
+                     m_tableProgressAnimBtn->setProperty( ButtonAccentStyleProperty, running );
+                     m_tableProgressAnimBtn->update();
+                 } );
+    }
+    // 延迟加载表格内容：在用户首次切换到对应标签页或启动空闲后预热，避免阻塞程序冷启动
     connect( ui->stackedWidget, &QStackedWidget::currentChanged, this, [ this ]( int index ) {
-        if ( index == 1 && m_installedSoftwareTable )
+        if ( index == 1 )
         {
-            m_installedSoftwareTable->ensureInitialized();
+            if ( m_installedSoftwareTable )
+            {
+                m_installedSoftwareTable->ensureInitialized();
+            }
+            if ( m_tableTabBar && m_tableTabBar->currentIndex() == 1 && m_embeddedWidgetsTablePage )
+            {
+                m_embeddedWidgetsTablePage->ensureInitialized();
+            }
+        }
+        else if ( m_embeddedWidgetsTablePage && m_embeddedWidgetsTablePage->isProgressAnimationRunning() )
+        {
+            m_embeddedWidgetsTablePage->stopProgressAnimation( true );
         }
     } );
+    if ( m_tableTabBar )
+    {
+        connect( m_tableTabBar, &QTabBar::currentChanged, this, [ this ]( int tabIndex ) {
+            if ( m_tableStack )
+            {
+                m_tableStack->setCurrentIndex( tabIndex );
+            }
+            if ( m_tableProgressAnimBtn )
+            {
+                m_tableProgressAnimBtn->setVisible( tabIndex == 1 );
+            }
+            if ( tabIndex == 1 && m_embeddedWidgetsTablePage )
+            {
+                m_embeddedWidgetsTablePage->ensureInitialized();
+            }
+            else if ( tabIndex != 1 && m_embeddedWidgetsTablePage )
+            {
+                m_embeddedWidgetsTablePage->stopProgressAnimation( true );
+            }
+        } );
+    }
     QTimer::singleShot( 1200, this, [ this ]() {
         if ( m_installedSoftwareTable )
         {

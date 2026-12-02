@@ -9,6 +9,9 @@
 #include "qtreewidget.h"
 
 class QTabBar;
+class QPushButton;
+class QStackedWidget;
+class QTableWidget;
 class ExNavTreeWidget;
 class ExWinUINavigationView;
 class ExStackedWidget;
@@ -17,6 +20,7 @@ class QTreeWidgetItem;
 class PageHome;
 class PageTab;
 class PageInstalledSoftware;
+class PageTableWidgets;
 class ExTour;
 #ifdef GALLERY_ENABLE_FRAMELESS
 class FluentWindowFrame;
@@ -146,6 +150,11 @@ private:
     PageHome *m_homePage{nullptr};
     PageTab *m_tabShowcaseWidget{nullptr};
     PageInstalledSoftware *m_installedSoftwareTable{nullptr};
+    QTabBar *m_tableTabBar{nullptr};
+    QPushButton *m_tableProgressAnimBtn{nullptr};
+    QStackedWidget *m_tableStack{nullptr};
+    QTableWidget *m_embeddedWidgetsTable{nullptr};
+    PageTableWidgets *m_embeddedWidgetsTablePage{nullptr};
     QFrame *m_audiomaticPlayerPage{nullptr};
     ExNavTreeWidget *m_navView{nullptr};
     ExWinUINavigationView *m_winUINavigationView{nullptr};
