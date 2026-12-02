@@ -2274,97 +2274,86 @@ void FluentUI3Style::drawComplexControl( ComplexControl control,
                     }
                 }
 
-                int progressInt = qRound( progress * 100 );
+                const bool vertical   = scrollbar->orientation == Qt::Vertical;
+                const bool horizontal = scrollbar->orientation == Qt::Horizontal;
+                const bool isRtl      = option->direction == Qt::RightToLeft;
 
-                QCachedPainter cp( painter,
-                                   QLatin1String( "win11_scrollbar" ) % HexString<uint8_t>( colorSchemeIndex )
-                                       % HexString<int>( scrollbar->minimum ) % HexString<int>( scrollbar->maximum )
-                                       % HexString<int>( scrollbar->sliderPosition ) % HexString<int>( progressInt ),
-                                   scrollbar,
-                                   scrollbar->rect.size() );
-                if ( cp.needsPainting() )
+                if ( progress > 0.0 )
                 {
-                    const bool vertical   = scrollbar->orientation == Qt::Vertical;
-                    const bool horizontal = scrollbar->orientation == Qt::Horizontal;
-                    const bool isRtl      = option->direction == Qt::RightToLeft;
+                    QRectF rect          = scrollbar->rect;
+                    const QPointF center = rect.center();
+                    if ( vertical && rect.width() > 24 )
+                    {
+                        rect = rect.marginsRemoved( QMarginsF( 0, 2, 2, 2 ) );
+                        rect.setWidth( rect.width() / 2 );
+                    }
+                    else if ( horizontal && rect.height() > 24 )
+                    {
+                        rect = rect.marginsRemoved( QMarginsF( 2, 0, 2, 2 ) );
+                        rect.setHeight( rect.height() / 2 );
+                    }
+                    rect.moveCenter( center );
 
+                    QColor baseColor = scrollbar->palette.base().color();
+                    baseColor.setAlphaF( baseColor.alphaF() * progress );
+                    painter->setBrush( baseColor );
+                    painter->setPen( Qt::NoPen );
+                    painter->drawRoundedRect( rect, topLevelRoundingRadius, topLevelRoundingRadius );
+
+                    rect = rect.marginsRemoved( QMarginsF( 0.5, 0.5, 0.5, 0.5 ) );
+                    painter->setBrush( Qt::NoBrush );
+                    QColor frameColor = winUI3Color( frameColorLight );
+                    frameColor.setAlphaF( frameColor.alphaF() * progress );
+                    painter->setPen( frameColor );
+                    painter->drawRoundedRect( rect, topLevelRoundingRadius + 0.5, topLevelRoundingRadius + 0.5 );
+                }
+                if ( sub & SC_ScrollBarSlider )
+                {
+                    QRectF rect          = proxy()->subControlRect( CC_ScrollBar, option, SC_ScrollBarSlider, widget );
+                    const QPointF center = rect.center();
+                    const qreal _width   = 2.5;
+                    if ( vertical )
+                    {
+                        rect.setWidth( _width + ( rect.width() / 2 - _width ) * progress );
+                    }
+                    else
+                    {
+                        rect.setHeight( _width + ( rect.height() / 2 - _width ) * progress );
+                    }
+                    rect.moveCenter( center );
+                    painter->setBrush( Qt::gray );
+                    painter->setPen( Qt::NoPen );
+                    qreal cornerRadius = _width / 2 + ( secondLevelRoundingRadius - _width / 2 ) * progress;
+                    painter->drawRoundedRect( rect, cornerRadius, cornerRadius );
+                }
+                if ( sub & SC_ScrollBarAddLine )
+                {
                     if ( progress > 0.0 )
                     {
-                        QRectF rect          = scrollbar->rect;
-                        const QPointF center = rect.center();
-                        if ( vertical && rect.width() > 24 )
-                        {
-                            rect = rect.marginsRemoved( QMarginsF( 0, 2, 2, 2 ) );
-                            rect.setWidth( rect.width() / 2 );
-                        }
-                        else if ( horizontal && rect.height() > 24 )
-                        {
-                            rect = rect.marginsRemoved( QMarginsF( 2, 0, 2, 2 ) );
-                            rect.setHeight( rect.height() / 2 );
-                        }
-                        rect.moveCenter( center );
-
-                        QColor baseColor = scrollbar->palette.base().color();
-                        baseColor.setAlphaF( baseColor.alphaF() * progress );
-                        cp->setBrush( baseColor );
-                        cp->setPen( Qt::NoPen );
-                        cp->drawRoundedRect( rect, topLevelRoundingRadius, topLevelRoundingRadius );
-
-                        rect = rect.marginsRemoved( QMarginsF( 0.5, 0.5, 0.5, 0.5 ) );
-                        cp->setBrush( Qt::NoBrush );
-                        QColor frameColor = winUI3Color( frameColorLight );
-                        frameColor.setAlphaF( frameColor.alphaF() * progress );
-                        cp->setPen( frameColor );
-                        cp->drawRoundedRect( rect, topLevelRoundingRadius + 0.5, topLevelRoundingRadius + 0.5 );
+                        QRectF rect = proxy()->subControlRect( CC_ScrollBar, option, SC_ScrollBarAddLine, widget );
+                        QFont f     = QFont( assetFont );
+                        f.setPointSize( 6 );
+                        painter->setFont( f );
+                        QColor penColor = Qt::gray;
+                        penColor.setAlphaF( penColor.alphaF() * progress );
+                        painter->setPen( penColor );
+                        const auto str = vertical ? CaretDownSolid8 : ( isRtl ? CaretLeftSolid8 : CaretRightSolid8 );
+                        painter->drawText( rect, Qt::AlignCenter, str );
                     }
-                    if ( sub & SC_ScrollBarSlider )
+                }
+                if ( sub & SC_ScrollBarSubLine )
+                {
+                    if ( progress > 0.0 )
                     {
-                        QRectF rect          = proxy()->subControlRect( CC_ScrollBar, option, SC_ScrollBarSlider, widget );
-                        const QPointF center = rect.center();
-                        const qreal _width   = 2.5;
-                        if ( vertical )
-                        {
-                            rect.setWidth( _width + ( rect.width() / 2 - _width ) * progress );
-                        }
-                        else
-                        {
-                            rect.setHeight( _width + ( rect.height() / 2 - _width ) * progress );
-                        }
-                        rect.moveCenter( center );
-                        cp->setBrush( Qt::gray );
-                        cp->setPen( Qt::NoPen );
-                        qreal cornerRadius = _width / 2 + ( secondLevelRoundingRadius - _width / 2 ) * progress;
-                        cp->drawRoundedRect( rect, cornerRadius, cornerRadius );
-                    }
-                    if ( sub & SC_ScrollBarAddLine )
-                    {
-                        if ( progress > 0.0 )
-                        {
-                            QRectF rect = proxy()->subControlRect( CC_ScrollBar, option, SC_ScrollBarAddLine, widget );
-                            QFont f     = QFont( assetFont );
-                            f.setPointSize( 6 );
-                            cp->setFont( f );
-                            QColor penColor = Qt::gray;
-                            penColor.setAlphaF( penColor.alphaF() * progress );
-                            cp->setPen( penColor );
-                            const auto str = vertical ? CaretDownSolid8 : ( isRtl ? CaretLeftSolid8 : CaretRightSolid8 );
-                            cp->drawText( rect, Qt::AlignCenter, str );
-                        }
-                    }
-                    if ( sub & SC_ScrollBarSubLine )
-                    {
-                        if ( progress > 0.0 )
-                        {
-                            const QRectF rect = proxy()->subControlRect( CC_ScrollBar, option, SC_ScrollBarSubLine, widget );
-                            QFont f           = QFont( assetFont );
-                            f.setPointSize( 6 );
-                            cp->setFont( f );
-                            QColor penColor = Qt::gray;
-                            penColor.setAlphaF( penColor.alphaF() * progress );
-                            cp->setPen( penColor );
-                            const auto str = vertical ? CaretUpSolid8 : ( isRtl ? CaretRightSolid8 : CaretLeftSolid8 );
-                            cp->drawText( rect, Qt::AlignCenter, str );
-                        }
+                        const QRectF rect = proxy()->subControlRect( CC_ScrollBar, option, SC_ScrollBarSubLine, widget );
+                        QFont f           = QFont( assetFont );
+                        f.setPointSize( 6 );
+                        painter->setFont( f );
+                        QColor penColor = Qt::gray;
+                        penColor.setAlphaF( penColor.alphaF() * progress );
+                        painter->setPen( penColor );
+                        const auto str = vertical ? CaretUpSolid8 : ( isRtl ? CaretRightSolid8 : CaretLeftSolid8 );
+                        painter->drawText( rect, Qt::AlignCenter, str );
                     }
                 }
             }
@@ -8088,14 +8077,8 @@ void FluentUI3Style::polish( QWidget* widget )
         widget->setAttribute( Qt::WA_NoSystemBackground, false );
     }
 
-    // 由于QComboBox绘制底色带透明度，在表格时，会显示出单元格内容
     if ( auto cb = qobject_cast<QComboBox*>( widget ) )
     {
-        if ( cb->parent() && cb->parent()->inherits( "QAbstractItemView" ) )
-        {
-            cb->setAutoFillBackground( true );
-        }
-
         const bool useQtCenteredPopup = qApp && qApp->property( "_q_scrollHint_center" ).toBool();
 
         // 居中 popup 的优先级高于所有自定义动画属性。
