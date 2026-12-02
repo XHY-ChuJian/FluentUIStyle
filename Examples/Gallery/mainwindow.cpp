@@ -1769,9 +1769,11 @@ void MainWindow::setupHomePage()
     links.systemResourcesPageIndex = indexByObjectName( QStringLiteral( "pageSystemResources" ) );
     m_homePage->setPageLinks( links );
 
-    // 底部 1 排 4 张精选模块官方 3D 图标卡
+    // 底部 2 排 6 张精选模块官方 3D 图标卡
     const int basicIndex       = 0;
     const int carouselIndex    = indexByObjectName( QStringLiteral( "pageExCarousel" ) );
+    const int navHintIndex     = indexByObjectName( QStringLiteral( "pageExNavigationHint" ) );
+    const int feedbackIndex    = indexByObjectName( QStringLiteral( "pageExFeedback" ) );
     const int colorPickerIndex = indexByObjectName( QStringLiteral( "pageColorPicker" ) );
     const int audiomaticIndex  = m_audiomaticPlayerPage ? ui->stackedWidget->indexOf( m_audiomaticPlayerPage ) : -1;
 
@@ -1797,6 +1799,16 @@ void MainWindow::setupHomePage()
                         tr( "支持图片与任意自定义控件卡片的平滑轮播与自动播放。" ),
                         QStringLiteral( ":/images/home/icon_flipview.png" ),
                         carouselIndex );
+    addFeaturedIfValid( featured,
+                        tr( "面包屑与引导" ),
+                        tr( "层级面包屑导航、教学气泡与全屏聚光灯漫游向导。" ),
+                        QStringLiteral( ":/images/home/icon_breadcrumb.png" ),
+                        navHintIndex );
+    addFeaturedIfValid( featured,
+                        tr( "信息栏与折叠卡" ),
+                        tr( "内嵌/悬浮状态通知条及带平滑动画的 WinUI 3 折叠面板。" ),
+                        QStringLiteral( ":/images/home/icon_infobar.png" ),
+                        feedbackIndex );
     addFeaturedIfValid( featured,
                         tr( "颜色选择器" ),
                         tr( "色域光谱、调色板、Alpha 透明度通道与拾色飞层组件。" ),

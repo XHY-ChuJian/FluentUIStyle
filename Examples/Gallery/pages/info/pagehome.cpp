@@ -1762,7 +1762,7 @@ PageHome::PageHome( QWidget* parent )
     m_heroBanner     = heroBanner;
     contentLayout->addWidget( m_heroBanner );
 
-    // 2. 下方主体区域（实时体验双栏 + 底部 1 排精选模块）
+    // 2. 下方主体区域（实时体验双栏 + 底部 2 排精选模块）
     auto* bodyContainer = new QWidget( m_contentWidget );
     bodyContainer->setAutoFillBackground( false );
     bodyContainer->setAttribute( Qt::WA_StyledBackground, false );
@@ -1793,7 +1793,7 @@ PageHome::PageHome( QWidget* parent )
     liveLayout->addWidget( new LiveShowcaseRow( appearanceCard, telemetryCard, liveSection ) );
     bodyLayout->addWidget( liveSection );
 
-    // 分组 2：精选模块（1 排 4 张官方 3D 图标卡）
+    // 分组 2：精选模块（2 排 6 张官方 3D 图标卡）
     m_featuredSection = new QWidget( bodyContainer );
     m_featuredSection->setAutoFillBackground( false );
     m_featuredSection->setAttribute( Qt::WA_StyledBackground, false );
@@ -1805,7 +1805,7 @@ PageHome::PageHome( QWidget* parent )
     featuredTitle->setFont( sectionFont );
     featuredLayout->addWidget( featuredTitle );
 
-    m_featuredGrid = new FeaturedCardGrid( 230, 4, 12, m_featuredSection );
+    m_featuredGrid = new FeaturedCardGrid( 260, 3, 12, m_featuredSection );
     featuredLayout->addWidget( m_featuredGrid );
     bodyLayout->addWidget( m_featuredSection );
 

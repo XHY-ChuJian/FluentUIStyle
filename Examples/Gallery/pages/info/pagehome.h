@@ -20,7 +20,7 @@ struct SystemResourceSnapshot;
  *
  * - 顶部：全气势 3D 丝绸波浪 Hero 区（大标题 + 2 张官方图标快捷大卡 + 1 张「一行接入」代码大卡）
  * - 中部：双栏实时互动 Bento 区（左：外观快切与原生控件联动预览；右：本机实时系统遥测波形）
- * - 底部：1 排 4 张官方 3D 彩色图标精选模块卡片（全原生 isCard）
+ * - 底部：2 排 6 张官方 3D 彩色图标精选模块卡片（全原生 isCard）
  */
 class PageHome : public QFrame
 {
@@ -52,7 +52,7 @@ public:
     /// 配置首页快捷跳转页与外链
     void setPageLinks( const PageLinks& links );
 
-    /// 设置底部精选模块卡片（推荐 4 张）
+    /// 设置底部精选模块卡片（推荐 6 张）
     void setFeaturedCards( const QList<FeaturedCardItem>& items );
 
     /// 主动同步外观状态到实时快切台
