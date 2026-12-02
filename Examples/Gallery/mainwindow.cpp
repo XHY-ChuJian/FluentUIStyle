@@ -44,6 +44,7 @@
 #include <QKeySequence>
 #include <QPainter>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QScreen>
 #include <QSvgRenderer>
 #include <QTextStream>
@@ -85,6 +86,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSignalBlocker>
 #include <QSizePolicy>
 #include <QSpinBox>
@@ -94,6 +96,7 @@
 #include <QStyleHints>
 #include <QStyleOptionComboBox>
 #include <QTabBar>
+#include <QTextDocument>
 #include <QTextEdit>
 #include <QTimer>
 #include <QToolBar>
@@ -214,6 +217,252 @@ QString widgetBgModeBackdropKey( WidgetBgMode mode )
         default :
             return {};
     }
+}
+
+/// 按比例将前景色与背景色混合为实色（供 Qt 富文本 #RRGGBB 渲染）
+QColor blendColor( const QColor& fg, const QColor& bg, qreal alpha )
+{
+    const qreal clamped = qBound<qreal>( 0.0, alpha, 1.0 );
+    const qreal inv     = 1.0 - clamped;
+    return QColor( qRound( fg.red() * clamped + bg.red() * inv ),
+                   qRound( fg.green() * clamped + bg.green() * inv ),
+                   qRound( fg.blue() * clamped + bg.blue() * inv ) );
+}
+
+/// 判断当前是否处于暗色主题
+bool isDarkColorScheme( const QPalette& pal )
+{
+    if ( qApp )
+    {
+        const QVariant scheme = qApp->property( "_q_colorscheme" );
+        if ( scheme.isValid() )
+        {
+            return scheme.toInt() == 1;
+        }
+    }
+    return pal.color( QPalette::Window ).lightness() < 128;
+}
+
+/// 解析当前全局强调色（兼容 Qt 5 与 Qt 6.6+）
+QColor resolveLogAccentColor( const QPalette& pal )
+{
+    if ( qApp )
+    {
+        const QVariant custom = qApp->property( "_q_accent_color" );
+        if ( custom.isValid() && custom.canConvert<QColor>() )
+        {
+            const QColor c = custom.value<QColor>();
+            if ( c.isValid() )
+            {
+                return c;
+            }
+        }
+    }
+#if QT_VERSION >= QT_VERSION_CHECK( 6, 6, 0 )
+    const QColor accent = pal.color( QPalette::Active, QPalette::Accent );
+#else
+    const QColor accent = pal.color( QPalette::Active, QPalette::Highlight );
+#endif
+    return accent.isValid() ? accent : QColor( QStringLiteral( "#0078D4" ) );
+}
+
+/// 确保强调色在当前明暗底色上有足够文字对比度
+QColor ensureReadableAccent( const QColor& accent, bool dark )
+{
+    if ( dark && accent.lightness() < 135 )
+    {
+        return blendColor( QColor( Qt::white ), accent, 0.32 );
+    }
+    if ( !dark && accent.lightness() > 145 )
+    {
+        return blendColor( QColor( Qt::black ), accent, 0.25 );
+    }
+    return accent;
+}
+
+/// 将单条日志格式化为带轻量模块强调与动作语义着色的 HTML 片段
+QString formatChangelogItemHtml( const QString& rawItem,
+                                 const QString& accentHex,
+                                 const QString& optHex,
+                                 const QString& fixHex,
+                                 const QString& strongHex )
+{
+    QString remaining = rawItem.trimmed();
+    QString prefixHtml;
+
+    static const QRegularExpression moduleRegex( QStringLiteral(
+        "^((?:Gallery|FluentUI3Style|ExWidgets|AudiomaticMini|QWindowKit|Ex[A-Z][A-Za-z0-9]*|Q[A-Z][A-Za-z0-9]*))(\\s+)(.*)$" ) );
+    static const QRegularExpression actionRegex(
+        QStringLiteral( "^(新增|支持|集成|优化|美化|完善|升级|调整|全面|重构|修复|消除)(.*)$" ) );
+
+    const QRegularExpressionMatch modMatch = moduleRegex.match( remaining );
+    if ( modMatch.hasMatch() )
+    {
+        prefixHtml += QStringLiteral( "<span style=\"color:%1; font-weight:600;\">%2</span>%3" )
+                          .arg( strongHex, modMatch.captured( 1 ).toHtmlEscaped(), modMatch.captured( 2 ).toHtmlEscaped() );
+        remaining = modMatch.captured( 3 );
+    }
+
+    const QRegularExpressionMatch actMatch = actionRegex.match( remaining );
+    if ( actMatch.hasMatch() )
+    {
+        const QString action = actMatch.captured( 1 );
+        QString actionColor  = accentHex;
+        if ( action == QStringLiteral( "修复" ) || action == QStringLiteral( "消除" ) )
+        {
+            actionColor = fixHex;
+        }
+        else if ( action != QStringLiteral( "新增" ) && action != QStringLiteral( "支持" ) && action != QStringLiteral( "集成" ) )
+        {
+            actionColor = optHex;
+        }
+        prefixHtml += QStringLiteral( "<span style=\"color:%1; font-weight:600;\">%2</span>" )
+                          .arg( actionColor, action.toHtmlEscaped() );
+        remaining = actMatch.captured( 2 );
+
+        // 处理「新增 ExCarousel ...」句式中的紧邻控件/模块名
+        const QRegularExpressionMatch trailingModMatch = moduleRegex.match( remaining.trimmed() );
+        if ( trailingModMatch.hasMatch() && remaining.startsWith( QLatin1Char( ' ' ) ) )
+        {
+            prefixHtml += QStringLiteral( " <span style=\"color:%1; font-weight:600;\">%2</span>%3" )
+                              .arg( strongHex,
+                                    trailingModMatch.captured( 1 ).toHtmlEscaped(),
+                                    trailingModMatch.captured( 2 ).toHtmlEscaped() );
+            remaining = trailingModMatch.captured( 3 );
+        }
+    }
+
+    return prefixHtml + remaining.toHtmlEscaped();
+}
+
+/// 将 changelog.txt 渲染为适配 Qt QTextDocument 与当前明暗/强调色主题的富文本 HTML
+QString buildChangelogHtml( const QString& content, bool dark, const QColor& accent )
+{
+    const QString textHex    = dark ? QStringLiteral( "#E8E8E8" ) : QStringLiteral( "#1F1F1F" );
+    const QString strongHex  = dark ? QStringLiteral( "#FFFFFF" ) : QStringLiteral( "#111111" );
+    const QString dateHex    = dark ? QStringLiteral( "#D4D4D4" ) : QStringLiteral( "#3A3A3A" );
+    const QString mutedHex   = dark ? QStringLiteral( "#9A9A9A" ) : QStringLiteral( "#6B6B6B" );
+    const QString dividerHex = dark ? QStringLiteral( "#343434" ) : QStringLiteral( "#E5E5E5" );
+    const QString optHex     = dark ? QStringLiteral( "#5EEAD4" ) : QStringLiteral( "#0E7490" );
+    const QString fixHex     = dark ? QStringLiteral( "#FBBF24" ) : QStringLiteral( "#B45309" );
+
+    const QColor readableAccent = ensureReadableAccent( accent, dark );
+    const QString accentHex     = readableAccent.name( QColor::HexRgb );
+    const QString badgeBgHex =
+        blendColor( accent, dark ? QColor( QStringLiteral( "#202020" ) ) : QColor( QStringLiteral( "#FFFFFF" ) ), dark ? 0.24 : 0.14 )
+            .name( QColor::HexRgb );
+
+    struct ReleaseGroup
+    {
+        QString dateText;
+        QStringList items;
+    };
+
+    static const QRegularExpression headerRegex( QStringLiteral( "^【更新内容(\\d{4})-(\\d{1,2})-(\\d{1,2})】$" ) );
+    static const QRegularExpression prefixRegex( QStringLiteral( "^\\s*\\d+[\\.、]?\\s*" ) );
+
+    QList<ReleaseGroup> groups;
+    const QStringList rawLines = content.split( QLatin1Char( '\n' ) );
+    for ( const QString& rawLine : rawLines )
+    {
+        const QString line = rawLine.trimmed();
+        if ( line.isEmpty() )
+        {
+            continue;
+        }
+
+        const QRegularExpressionMatch headerMatch = headerRegex.match( line );
+        if ( headerMatch.hasMatch() )
+        {
+            ReleaseGroup group;
+            const QString year  = headerMatch.captured( 1 );
+            const QString month = headerMatch.captured( 2 ).rightJustified( 2, QLatin1Char( '0' ) );
+            const QString day   = headerMatch.captured( 3 ).rightJustified( 2, QLatin1Char( '0' ) );
+            group.dateText      = QStringLiteral( "%1-%2-%3" ).arg( year, month, day );
+            groups.append( group );
+        }
+        else if ( !groups.isEmpty() )
+        {
+            QString item = line;
+            item.remove( prefixRegex );
+            item = item.trimmed();
+            if ( !item.isEmpty() )
+            {
+                groups.last().items.append( item );
+            }
+        }
+    }
+
+    QString html = QStringLiteral( "<div style=\"color:%1; font-size:12px;\">" ).arg( textHex );
+    if ( groups.isEmpty() )
+    {
+        html += QStringLiteral( "<p style=\"margin:0; line-height:155%; color:%1;\">%2</p></div>" )
+                    .arg( mutedHex, content.trimmed().toHtmlEscaped().replace( QLatin1Char( '\n' ), QStringLiteral( "<br/>" ) ) );
+        return html;
+    }
+
+    for ( int g = 0; g < groups.size(); ++g )
+    {
+        const ReleaseGroup& group = groups.at( g );
+        const bool isLatest       = ( g == 0 );
+        const QString countText   = QObject::tr( "%1 项" ).arg( group.items.size() );
+
+        if ( !isLatest )
+        {
+            html += QStringLiteral(
+                        "<table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" border=\"0\" "
+                        "style=\"margin-top:10px; margin-bottom:8px;\">"
+                        "<tr><td height=\"1\" bgcolor=\"%1\"></td></tr>"
+                        "</table>" )
+                        .arg( dividerHex );
+        }
+
+        // 版本日期头部
+        if ( isLatest )
+        {
+            html += QStringLiteral(
+                        "<table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" border=\"0\" "
+                        "style=\"margin-bottom:8px;\"><tr>"
+                        "<td width=\"3\" bgcolor=\"%1\"></td>"
+                        "<td width=\"7\"></td>"
+                        "<td valign=\"middle\" align=\"left\" style=\"white-space:nowrap;\">"
+                        "<span style=\"font-size:13px; font-weight:600; color:%2;\">%3</span>"
+                        "&nbsp;&nbsp;"
+                        "<span style=\"background-color:%4; color:%1; font-size:10px; font-weight:600;\">&nbsp;%5&nbsp;</span>"
+                        "</td>"
+                        "<td valign=\"middle\" align=\"right\" style=\"white-space:nowrap; font-size:11px; color:%6;\">%7</td>"
+                        "</tr></table>" )
+                        .arg( accentHex, strongHex, group.dateText.toHtmlEscaped(), badgeBgHex, QObject::tr( "最新" ), mutedHex, countText.toHtmlEscaped() );
+        }
+        else
+        {
+            html += QStringLiteral(
+                        "<table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" border=\"0\" "
+                        "style=\"margin-bottom:6px;\"><tr>"
+                        "<td valign=\"middle\" align=\"left\" style=\"white-space:nowrap; font-size:12px; font-weight:600; color:%1;\">%2</td>"
+                        "<td valign=\"middle\" align=\"right\" style=\"white-space:nowrap; font-size:11px; color:%3;\">%4</td>"
+                        "</tr></table>" )
+                        .arg( dateHex, group.dateText.toHtmlEscaped(), mutedHex, countText.toHtmlEscaped() );
+        }
+
+        // 条目列表（两列悬挂缩进，避免序号折行错位）
+        const QString bulletHex = isLatest ? accentHex : mutedHex;
+        html += QStringLiteral( "<table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" border=\"0\">" );
+        for ( const QString& item : group.items )
+        {
+            const QString itemHtml = formatChangelogItemHtml( item, accentHex, optHex, fixHex, strongHex );
+            html += QStringLiteral(
+                        "<tr>"
+                        "<td width=\"13\" valign=\"top\" style=\"color:%1; font-size:12px; line-height:155%; padding-bottom:5px;\">&#8226;</td>"
+                        "<td valign=\"top\" style=\"color:%2; font-size:12px; line-height:155%; padding-bottom:5px;\">%3</td>"
+                        "</tr>" )
+                        .arg( bulletHex, textHex, itemHtml );
+        }
+        html += QStringLiteral( "</table>" );
+    }
+
+    html += QStringLiteral( "</div>" );
+    return html;
 }
 
 }  // namespace
@@ -452,6 +701,28 @@ void MainWindow::paintEvent( QPaintEvent* event )
     QPainter painter( this );
     const bool isDark = qApp->property( "_q_colorscheme" ).toInt() == 1;
     painter.drawPixmap( rect(), isDark ? m_bgDark : m_bgLight );
+}
+
+void MainWindow::changeEvent( QEvent* event )
+{
+    QMainWindow::changeEvent( event );
+    if ( !event || m_changelogRefreshPending || m_changelogContent.isEmpty() )
+    {
+        return;
+    }
+
+    const QEvent::Type t = event->type();
+    if ( t == QEvent::StyleChange || t == QEvent::PaletteChange || t == QEvent::ApplicationPaletteChange )
+    {
+        m_changelogRefreshPending = true;
+        QTimer::singleShot( 0,
+                            this,
+                            [ this ]()
+                            {
+                                m_changelogRefreshPending = false;
+                                refreshChangelogView( true );
+                            } );
+    }
 }
 
 //=============================================================================
@@ -2253,28 +2524,58 @@ void MainWindow::updateNavigationItemIcons()
 
 void MainWindow::loadChangelog()
 {
-    ui->log->clear();
-    QFile file( ":/changelog.txt" );
+    if ( ui->log )
+    {
+        ui->log->setReadOnly( true );
+        ui->log->setTextInteractionFlags( Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard );
+        ui->log->setFrameShape( QFrame::NoFrame );
+        if ( QTextDocument* doc = ui->log->document() )
+        {
+            doc->setDocumentMargin( 12 );
+        }
+    }
+
+    QFile file( QStringLiteral( ":/changelog.txt" ) );
     if ( file.open( QIODevice::ReadOnly | QIODevice::Text ) )
     {
         QTextStream in( &file );
 #if QT_VERSION < QT_VERSION_CHECK( 6, 0, 0 )
         in.setCodec( "UTF-8" );
 #endif
-        const QString content = in.readAll();
+        m_changelogContent = in.readAll();
         file.close();
-        const QStringList lines = content.split( "\n" );
-        for ( const QString& line : std::as_const( lines ) )
-        {
-            ui->log->append( line );
-        }
     }
     else
     {
-        ui->log->append( tr( "无法打开changelog.txt, %1" ).arg( file.errorString() ) );
+        m_changelogContent = tr( "无法打开changelog.txt, %1" ).arg( file.errorString() );
     }
 
-    ui->log->moveCursor( QTextCursor::Start );
+    refreshChangelogView( false );
+}
+
+void MainWindow::refreshChangelogView( bool preserveScroll )
+{
+    if ( !ui->log || m_changelogContent.isEmpty() )
+    {
+        return;
+    }
+
+    QScrollBar* sb     = ui->log->verticalScrollBar();
+    const int scrollPos = ( preserveScroll && sb ) ? sb->value() : 0;
+
+    const QPalette pal  = qApp ? qApp->palette() : palette();
+    const bool dark     = isDarkColorScheme( pal );
+    const QColor accent = resolveLogAccentColor( pal );
+    ui->log->setHtml( buildChangelogHtml( m_changelogContent, dark, accent ) );
+
+    if ( preserveScroll && sb )
+    {
+        sb->setValue( scrollPos );
+    }
+    else
+    {
+        ui->log->moveCursor( QTextCursor::Start );
+    }
 }
 
 void MainWindow::on_checkBox_4_clicked( bool checked )

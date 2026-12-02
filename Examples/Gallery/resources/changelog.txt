@@ -1,11 +1,26 @@
+【更新内容2026-12-2】
+1. Gallery 新增 WinUI 3 风格首页
+2. Gallery 支持标题栏内联菜单栏
+3. FluentUI3Style 支持按钮图标字体矢量绘制
+4. FluentUI3Style 统一按钮、下拉框与输入框边框样式，完善聚焦与展开底边线动画
+5. FluentUI3Style 新增 QSplitter 与 QDockWidget 胶囊手柄，美化 QToolBar 分隔线
+6. ExWidgets 新增 Qt Designer 插件，支持可视化拖拽设计
+7. ExWinUINavigationView 内置侧边栏折叠/展开按钮
+8. 新增 qt-fluentui3 开发指南与 Agent Skill
+
+【更新内容2026-10-26】
+1. 新增 ExLyricsWidget 平滑歌词控件
+2. ExSpectrumWidget 升级彩虹配色、倒影与物理衰减效果
+3. AudiomaticMini 支持系统声音捕捉、歌词检索、沉浸视图与窗口置顶
+4. Gallery 音乐页改用独立本地播放器，优化启动速度与打包流程
+
 【更新内容2026-9-18】
-1. 新增 ExCarousel 走马灯轮播控件，支持放置任意 QWidget、图片与图文卡片，提供平滑滑动动画、自动播放、循环轮播、悬停暂停、指示点指示器与两侧浮动导航按钮
-2. Gallery 新增轮播图演示页（PageCarousel），包含基础图片轮播、自定义控件卡片、循环模式与悬停触发导航等多组交互演示
+1. 新增 ExCarousel 走马灯轮播控件
+2. Gallery 新增轮播图演示页（PageCarousel）
 3. 新增 ExFontIcon 字体图标组件，提供完整的 Windows 11 Segoe Fluent Icons 枚举（1403项）与单例支持
 4. 全面消除 ExWidgets 各控件内部字体图标硬编码，统一规范为 ExFontIcon 接口体系
-5. ExTour 漫游引导控件关闭按钮改用原生矢量文字渲染，解决高分屏（DPI 缩放）下图标模糊问题并自动跟随主题调色板
-6. ExTour 优化按键交互（避免聚焦卡片按钮时被顶层遮罩截胡）、小三角内外边距联动与卡片尺寸自适应
-7. ExExpander 展开箭头接入 FluentUI3Colors 标准配色，修复浅色主题下悬停与按下背景不明显的问题
+5. ExTour 优化按键交互、小三角内外边距联动与卡片尺寸自适应
+6. ExExpander 展开箭头接入 FluentUI3Colors 标准配色，修复浅色主题下悬停与按下背景不明显的问题
 
 【更新内容2026-9-11】
 1. 新增 ExBreadcrumbBar 面包屑导航与 ExTeachingTip 教学引导提示控件

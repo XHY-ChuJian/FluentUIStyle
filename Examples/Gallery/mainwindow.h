@@ -50,6 +50,7 @@ public:
 
 protected:
     void paintEvent(QPaintEvent *event) override;
+    void changeEvent(QEvent *event) override;
 
 private slots:
     void on_checkBox_4_clicked(bool checked);
@@ -103,6 +104,7 @@ private:
 
     void updateActionIcons();
     void loadChangelog();
+    void refreshChangelogView(bool preserveScroll = true);
 
     // Menu and Toolbar helpers
     QAction *addToolBarAction(QToolBar *toolBar,
@@ -166,4 +168,6 @@ private:
 private:
     QPixmap m_bgLight;
     QPixmap m_bgDark;
+    QString m_changelogContent;
+    bool m_changelogRefreshPending{false};
 };

@@ -2101,7 +2101,7 @@ li.checked::marker { content: &quot;\2612&quot;; }
     <bool>false</bool>
    </property>
    <property name="windowTitle">
-    <string>日志 And 提示</string>
+    <string>更新动态</string>
    </property>
    <attribute name="dockWidgetArea">
     <number>2</number>
