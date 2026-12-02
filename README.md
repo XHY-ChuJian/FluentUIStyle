@@ -12,6 +12,7 @@
 
 ## 预览
 <img width="2560" height="1380" alt="QQ_2026-12-02_17-14-45" src="https://github.com/user-attachments/assets/e55aa644-c823-4051-a3a2-fde3db20a535" />
+<img width="2560" height="1380" alt="screenshot-20261202-175558" src="https://github.com/user-attachments/assets/7776589f-7748-48a9-a63f-177fd354391c" />
 <img width="1280" height="854" alt="QQ20260811-115406" src="https://github.com/user-attachments/assets/ca6f40e0-f1f5-4671-8f84-fa5a463e60d2" />
 
 
