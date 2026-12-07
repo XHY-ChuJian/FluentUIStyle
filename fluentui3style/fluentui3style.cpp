@@ -5292,23 +5292,30 @@ void FluentUI3Style::drawListViewIndicator( const QStyleOptionViewItem* option, 
         return;
     }
 
-    QObject* stateObject     = lv->viewport() ? static_cast<QObject*>( lv->viewport() ) : const_cast<QListView*>( lv );
-    const QByteArray animKey = "_q_list_indicator_grow";
-    const int currentRow     = option->index.row();
-    const int storedRow      = stateObject->property( "_q_list_indicator_selected_row" ).toInt();
-
-    if ( currentRow >= 0 && currentRow != storedRow )
+    qreal progress = 1.0;
+    // 仅单选模式播放生长动画；多选模式（如 ExtendedSelection）同时绘制多行会互相重置动画进度，直接静态绘制
+    if ( lv->selectionMode() == QAbstractItemView::SingleSelection )
     {
-        stateObject->setProperty( "_q_list_indicator_selected_row", currentRow );
+        QObject* stateObject      = lv->viewport() ? static_cast<QObject*>( lv->viewport() ) : const_cast<QListView*>( lv );
+        const QByteArray animKey  = "_q_list_indicator_grow";
+        const int currentRow      = option->index.row();
+        const QVariant storedProp = stateObject->property( "_q_list_indicator_selected_row" );
+        const int storedRow       = storedProp.isValid() ? storedProp.toInt() : -1;
 
-        QNumberStyleAnimation* t = new QNumberStyleAnimation( stateObject );
-        t->setStartValue( 0.0 );
-        t->setEndValue( 1.0 );
-        t->setDuration( 120 );
-        startAnimationEx( t, stateObject, animKey );
+        if ( currentRow >= 0 && currentRow != storedRow )
+        {
+            stateObject->setProperty( "_q_list_indicator_selected_row", currentRow );
+
+            QNumberStyleAnimation* t = new QNumberStyleAnimation( stateObject );
+            t->setStartValue( 0.0 );
+            t->setEndValue( 1.0 );
+            t->setDuration( 120 );
+            startAnimationEx( t, stateObject, animKey );
+        }
+
+        progress = clamp01( animationValue( stateObject, animKey, 1.0f ) );
     }
 
-    const qreal progress    = clamp01( animationValue( stateObject, animKey, 1.0f ) );
     const qreal normalInset = option->rect.height() / 4.0;
     const qreal markerWidth = (qreal)selectionIndicatorWidth;
     const bool isRtl        = option->direction == Qt::RightToLeft;
