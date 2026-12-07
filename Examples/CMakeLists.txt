@@ -11,6 +11,7 @@ else()
 endif()
 
 add_subdirectory(Gallery)
+add_subdirectory(SetStyleDemo)
 if(NOT ANDROID)
     add_subdirectory(Win11Clock)
 endif()
