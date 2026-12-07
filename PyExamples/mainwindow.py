@@ -1,5 +1,5 @@
 from PySide6.QtGui import QAction, QKeySequence
-from PySide6.QtWidgets import QMenu, QToolBar, QCheckBox, QComboBox, QStyleFactory, QTabBar, QLabel, QTreeWidget, QTreeWidgetItem, QApplication
+from PySide6.QtWidgets import QMenu, QToolBar, QCheckBox, QComboBox, QStyleFactory, QTabBar, QLabel, QTreeWidget, QTreeWidgetItem, QApplication, QFrame
 from PySide6.QtCore import Qt
 from utils import create_fluent_icon
 
@@ -44,7 +44,11 @@ class MainWindowController:
                 bar.setTabIcon(index, create_fluent_icon(code))
         
     def setup_menus_and_toolbars(self):
+        self.window.centralwidget.setAttribute(Qt.WA_StyledBackground, True)
         menubar = self.window.menuBar()
+        menubar.setAttribute(Qt.WA_TranslucentBackground, True)
+        menubar.setAttribute(Qt.WA_StyledBackground, False)
+        menubar.setAutoFillBackground(False)
         # --- File Menu ---
         file_menu = menubar.addMenu("文件")
         a_new_file = self.add_action(file_menu, "\ue8a5", "新建文件")
@@ -199,6 +203,7 @@ class MainWindowController:
         toolbar.addWidget(QLabel("样式："))
         self.style_combo = QComboBox()
         self.style_combo.addItems(QStyleFactory.keys())
+        self.style_combo.setCurrentText("FluentUI3")
         toolbar.addWidget(self.style_combo)
         toolbar.addSeparator()
         
@@ -219,6 +224,9 @@ class MainWindowController:
         self.nav_tree.setFixedWidth(240)
         self.nav_tree.setProperty("ItemHeight", 36)
         self.nav_tree.setProperty("navigationViewIndicator", True)
+        self.nav_tree.setFrameShape(QFrame.NoFrame)
+        self.nav_tree.viewport().setAutoFillBackground(False)
+        self.nav_tree.viewport().setAttribute(Qt.WA_StyledBackground, False)
         
         def add_node(parent, title, icon_code, page_name=None, page_index=None):
             item = QTreeWidgetItem(parent)

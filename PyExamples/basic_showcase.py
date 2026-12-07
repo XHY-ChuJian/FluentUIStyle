@@ -44,11 +44,26 @@ def setup_basic_showcase(window, main_controller):
     # 自动弹起的工具按钮
     set_button_icon(window.tBtnAutoRaise, "\ue804")
     
+    # 对齐 C++ 版 initializeFluentBorderWidgets：为基础控件展示页容器开启 isCard 卡片层次
+    card_names = [
+        "widget", "widget_2", "widget_3", "widget_4", "widget_5",
+        "widget_6", "widget_7", "widget_8", "widget_9", "widget_10",
+        "widget_12", "widget_13", "widget_14",
+    ]
+    for name in card_names:
+        card = getattr(window, name, None)
+        if card is not None:
+            card.setAttribute(Qt.WA_StyledBackground, True)
+            card.setProperty("isCard", True)
+
     # 其他属性设置 (无边框和特殊绘图开关)
     window.dial_3.setProperty("dialDrawValue", False)
     window.scrollArea_2.viewport().setAutoFillBackground(False)
+    window.scrollArea_2.viewport().setAttribute(Qt.WA_StyledBackground, False)
     window.scrollAreaWidgetContents.setAutoFillBackground(False)
+    window.scrollAreaWidgetContents.setAttribute(Qt.WA_StyledBackground, False)
     window.scrollAreaWidgetContents_4.setAutoFillBackground(False)
+    window.scrollAreaWidgetContents_4.setAttribute(Qt.WA_StyledBackground, False)
     
     # 搜索框占位符与后置图标
     window.lineEditSerach.setPlaceholderText("搜索...")

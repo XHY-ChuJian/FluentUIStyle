@@ -16,6 +16,7 @@ class ExStackedWidget(QStackedWidget):
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     
+    app.setProperty("secondLevelRoundingRadius", 3)
     app.setProperty("_q_scrollHint_center", False)
     app.setProperty("_q_themestyle", 0)            
     
