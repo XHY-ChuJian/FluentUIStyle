@@ -1,0 +1,39 @@
+#include <winver.h>
+
+#ifdef _DEBUG
+#  define RC_FILEFLAGS VS_FF_DEBUG
+#  define RC_ORIGINAL_FILENAME "@RC_TARGET@@RC_DEBUG_POSTFIX@.dll\0"
+#else
+#  define RC_FILEFLAGS 0x0L
+#  define RC_ORIGINAL_FILENAME "@RC_TARGET@.dll\0"
+#endif
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION @RC_MAJOR@,@RC_MINOR@,@RC_PATCH@,0
+ PRODUCTVERSION @RC_MAJOR@,@RC_MINOR@,@RC_PATCH@,0
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS RC_FILEFLAGS
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_DLL
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "XHY-ChuJian\0"
+            VALUE "FileDescription", "@RC_DESCRIPTION@\0"
+            VALUE "FileVersion", "@RC_MAJOR@.@RC_MINOR@.@RC_PATCH@.0\0"
+            VALUE "InternalName", "@RC_TARGET@\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 XHY-ChuJian (MIT License)\0"
+            VALUE "OriginalFilename", RC_ORIGINAL_FILENAME
+            VALUE "ProductName", "FluentUI3Style\0"
+            VALUE "ProductVersion", "@RC_MAJOR@.@RC_MINOR@.@RC_PATCH@.0\0"
+            VALUE "Comments", "https://github.com/XHY-ChuJian/FluentUIStyle\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

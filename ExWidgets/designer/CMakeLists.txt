@@ -42,6 +42,10 @@ target_link_libraries(ExWidgetsDesignerPlugin PRIVATE
     Qt${QT_VERSION_MAJOR}::UiPlugin
 )
 
+if(COMMAND fluent_add_win32_version_info)
+    fluent_add_win32_version_info(ExWidgetsDesignerPlugin "ExWidgets Qt Designer Plugin")
+endif()
+
 # Copy into the Qt selected by this Kit after every successful build.
 # Designer looks in plugins/designer. ExWidgets.dll must be next to the plugin
 # and next to designer.exe, because Qt 5 does not search the plugin directory

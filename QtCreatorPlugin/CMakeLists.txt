@@ -85,6 +85,10 @@ set_target_properties(FluentUI3CreatorPlugin PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qtcreator_plugins"
 )
 
+if(COMMAND fluent_add_win32_version_info)
+    fluent_add_win32_version_info(FluentUI3CreatorPlugin "FluentUI3Style Qt Creator Plugin")
+endif()
+
 # 自动推导插件安装部署目录
 if(NOT QTCREATOR_PLUGINS_INSTALL_DIR)
     if(EXISTS "${QTCREATOR_DIR}/lib/qtcreator/plugins")

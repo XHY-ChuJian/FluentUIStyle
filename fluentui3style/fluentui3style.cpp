@@ -1724,7 +1724,9 @@ FluentUI3Style::FluentUI3Style( QStyle* style )
         PaletteManager::instance().setThemeStyle( (ThemeStyle)themeStyle );
     }
     qDebug() << "[FluentUI3Style] color scheme index:" << colorSchemeIndex;
-    qDebug() << "[FluentUI3Style] version:4.0.4";
+#ifdef FLUENTUI3STYLE_VERSION
+    qDebug() << "[FluentUI3Style] version:" << FLUENTUI3STYLE_VERSION;
+#endif
 
     // qApp->installEventFilter(this);
 }

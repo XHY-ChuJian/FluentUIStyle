@@ -56,13 +56,17 @@ compile_commands.json
 **/build/
 **/.qtcreator/
 /install
-/cmake
+/cmake/*
+!/cmake/*.cmake
+!/cmake/*.cmake.in
+!/cmake/*.rc.in
 .vscode/settings.json
 
 # Local agent progress notes (see AGENTS.md)
 .grok/progress.md
 
 /视频相关资料
+/docs
 
 # Python virtual environment, cache and IDE configs
 .venv/

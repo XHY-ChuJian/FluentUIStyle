@@ -54,6 +54,10 @@ set_target_properties(ExWidgets PROPERTIES
     DEBUG_POSTFIX d
 )
 
+if(COMMAND fluent_add_win32_version_info)
+    fluent_add_win32_version_info(ExWidgets "ExWidgets Fluent UI Extension Library")
+endif()
+
 option(EXWIDGETS_BUILD_DESIGNER_PLUGIN
     "Build the Qt Designer plugin for ExWidgets"
     ON)

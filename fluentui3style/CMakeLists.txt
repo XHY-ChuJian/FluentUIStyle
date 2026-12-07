@@ -33,3 +33,7 @@ endif()
 set_target_properties(FluentUI3Style PROPERTIES
     DEBUG_POSTFIX d
 )
+
+if(COMMAND fluent_add_win32_version_info)
+    fluent_add_win32_version_info(FluentUI3Style "FluentUI3Style Core Library")
+endif()

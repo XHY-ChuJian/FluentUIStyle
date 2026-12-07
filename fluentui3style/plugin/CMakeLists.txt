@@ -51,6 +51,10 @@ set_target_properties(FluentUI3StylePlugin PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL ${CMAKE_BINARY_DIR}/plugins/styles
 )
 
+if(COMMAND fluent_add_win32_version_info)
+    fluent_add_win32_version_info(FluentUI3StylePlugin "FluentUI3Style Qt Style Plugin")
+endif()
+
 if(MSVC)
     # 使 Release 模式下也生成 PDB 调试文件，并保持 Release 优化
     target_compile_options(FluentUI3StylePlugin PRIVATE
