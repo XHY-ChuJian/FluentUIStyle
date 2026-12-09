@@ -8613,18 +8613,17 @@ void FluentUI3Style::drawCheckBox( const QStyleOption* option, QPainter* painter
     const bool isOn      = option->state & QStyle::State_On;
     const bool isPartial = option->state & QStyle::State_NoChange;
 
-    QRectF rect          = option->rect;
-    const QPointF center = rect.center();
+    QRectF rect = option->rect;
 
     drawRoundedRect( painter, rect, borderPenControlAlt( option ), controlFillBrush( option, ControlType::ControlAlt ) );
 
+    auto f = assetFont;
+    f.setPixelSize( qMax( 1, qRound( rect.width() * 0.7 ) ) );
     if ( isOn )
     {
-        painter->setFont( assetFont );
+        painter->setFont( f );
         painter->setPen( controlTextColor( option, QPalette::Window ) );
         qreal clipWidth = 1.0;
-        QFontMetrics fm( assetFont );
-        QRectF clipRect = fm.boundingRect( AcceptMedium );
         if ( transitionsEnabled() && option->styleObject )
         {
             QNumberStyleAnimation* animation = qobject_cast<QNumberStyleAnimation*>( getAnimation( option->styleObject ) );
@@ -8634,17 +8633,17 @@ void FluentUI3Style::drawCheckBox( const QStyleOption* option, QPainter* painter
             }
         }
 
-        clipRect.moveCenter( center );
-        // clipRect.setLeft( rect.x() + ( rect.width() - clipRect.width() ) / 2.0 +
-        // 0.5 ); clipRect.setWidth( clipWidth * clipRect.width() );
-        const qreal fullWidth = clipRect.width();
-        clipRect.setWidth( clipWidth * fullWidth );
-
-        painter->drawText( clipRect, Qt::AlignVCenter | Qt::AlignLeft, AcceptMedium );
+        if ( clipWidth < 1.0 )
+        {
+            QRectF clipRect = rect;
+            clipRect.setWidth( rect.width() * clipWidth );
+            painter->setClipRect( clipRect, Qt::IntersectClip );
+        }
+        painter->drawText( rect, Qt::AlignCenter, AcceptMedium );
     }
     else if ( isPartial )
     {
-        painter->setFont( assetFont );
+        painter->setFont( f );
         painter->setPen( controlTextColor( option, QPalette::Window ) );
         painter->drawText( rect, Qt::AlignCenter, Dash12 );
     }
