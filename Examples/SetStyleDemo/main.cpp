@@ -1,6 +1,8 @@
 #include <QApplication>
+#include <QColor>
 #include <QDir>
 #include <QFont>
+#include <QVariant>
 
 #if defined( Q_OS_WIN )
 #    include <windows.h>
@@ -33,6 +35,7 @@ int main( int argc, char* argv[] )
 
     bool dark  = false;
     bool vista = false;
+    QColor accentColor;
     for ( int i = 1; i < argc; ++i )
     {
         const QString arg = QString::fromLocal8Bit( argv[ i ] );
@@ -44,6 +47,22 @@ int main( int argc, char* argv[] )
         {
             vista = true;
         }
+        else if ( arg == QStringLiteral( "--accent" ) && i + 1 < argc )
+        {
+            const QColor parsed( QString::fromLocal8Bit( argv[ ++i ] ) );
+            if ( parsed.isValid() )
+            {
+                accentColor = parsed;
+            }
+        }
+        else if ( arg.startsWith( QStringLiteral( "--accent=" ) ) )
+        {
+            const QColor parsed( arg.mid( QStringLiteral( "--accent=" ).length() ) );
+            if ( parsed.isValid() )
+            {
+                accentColor = parsed;
+            }
+        }
     }
 
     app.setProperty( "secondLevelRoundingRadius", 3 );
@@ -51,6 +70,11 @@ int main( int argc, char* argv[] )
     app.setProperty( "_q_themestyle", 0 );
     // 0 = light, 1 = dark. Set before setStyle, or the style follows the system theme.
     app.setProperty( "_q_colorscheme", dark ? 1 : 0 );
+    // 在 setStyle 之前预设全局强调色（如有命令行指定）
+    if ( accentColor.isValid() )
+    {
+        app.setProperty( "_q_accent_color", QVariant( accentColor ) );
+    }
 
     const QString styleLine = vista ? QStringLiteral( "app.setStyle(\"windowsvista\");" )
                                      : QStringLiteral( "app.setStyle(\"FluentUI3\");" );

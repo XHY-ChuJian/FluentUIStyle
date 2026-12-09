@@ -4,6 +4,7 @@
 
 #include <exfonticon.h>
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDate>
@@ -11,18 +12,23 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QIcon>
 #include <QLabel>
+#include <QLibrary>
 #include <QLineEdit>
 #include <QListView>
 #include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
+#include <QPainter>
+#include <QPixmap>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QScrollArea>
 #include <QSlider>
 #include <QSpinBox>
+#include <QStyle>
 #include <QTabBar>
 #include <QTableWidget>
 #include <QTextEdit>
@@ -30,6 +36,13 @@
 #include <QTimeEdit>
 #include <QToolBar>
 #include <QVBoxLayout>
+
+#if defined( Q_OS_WIN )
+#    include <windows.h>
+#endif
+#ifdef HAS_FLUENTUI3_STYLE_LIB
+#    include "fluentui3style.h"
+#endif
 
 namespace
 {
@@ -51,26 +64,30 @@ QLabel* makeTitle( const QString& text, int pixelSize, QWidget* parent )
     return label;
 }
 
-void mute( QLabel* label )
-{
-    QPalette palette = label->palette();
-    palette.setColor( QPalette::WindowText, palette.color( QPalette::Mid ) );
-    label->setPalette( palette );
-}
-
 QLabel* fieldLabel( const QString& text, QWidget* parent )
 {
-    auto* label = new QLabel( text, parent );
-    mute( label );
-    return label;
+    return new QLabel( text, parent );
+}
+
+/// 生成 12×12 抗锯齿圆点色标，供强调色切换按钮使用
+QIcon makeSwatchIcon( const QColor& color )
+{
+    QPixmap pix( 12, 12 );
+    pix.fill( Qt::transparent );
+    QPainter p( &pix );
+    p.setRenderHint( QPainter::Antialiasing, true );
+    p.setPen( QColor( 0, 0, 0, 40 ) );
+    p.setBrush( color );
+    p.drawEllipse( QRectF( 1.0, 1.0, 10.0, 10.0 ) );
+    return QIcon( pix );
 }
 } // namespace
 
 DemoWindow::DemoWindow( const QString& styleLine, QWidget* parent )
     : QMainWindow( parent )
+    , m_isVista( styleLine.contains( QStringLiteral( "windowsvista" ) ) )
 {
-    setWindowTitle( styleLine.contains( QStringLiteral( "windowsvista" ) ) ? tr( "SetStyle Demo · windowsvista" )
-                                                                            : tr( "SetStyle Demo" ) );
+    setWindowTitle( m_isVista ? tr( "SetStyle Demo · windowsvista" ) : tr( "SetStyle Demo" ) );
     resize( 1280, 860 );
 
     auto* fileMenu = menuBar()->addMenu( tr( "文件" ) );
@@ -120,7 +137,6 @@ DemoWindow::DemoWindow( const QString& styleLine, QWidget* parent )
     heading->addStretch( 1 );
     auto* desc = new QLabel( tr( "下面全是 Qt 自带控件。没有换成另一套控件类，外观只来自启动时的那一行。" ), content );
     desc->setWordWrap( true );
-    mute( desc );
     heading->addWidget( desc, 1 );
     mainLayout->addLayout( heading );
 
@@ -129,7 +145,6 @@ DemoWindow::DemoWindow( const QString& styleLine, QWidget* parent )
     codeLayout->setContentsMargins( 18, 12, 18, 12 );
     codeLayout->setSpacing( 16 );
     auto* codePath = new QLabel( QStringLiteral( "Examples/SetStyleDemo/main.cpp" ), codeCard );
-    mute( codePath );
     auto* codeLine = new QLabel( styleLine, codeCard );
     QFont codeFont = codeLine->font();
     codeFont.setFamily( QStringLiteral( "Cascadia Mono" ) );
@@ -139,6 +154,25 @@ DemoWindow::DemoWindow( const QString& styleLine, QWidget* parent )
     codeLayout->addWidget( codePath );
     codeLayout->addWidget( codeLine );
     codeLayout->addStretch( 1 );
+
+    // 在代码卡右侧放置一组全局强调色切换按钮，支持实时切色演示
+    codeLayout->addWidget( fieldLabel( tr( "强调色" ), codeCard ) );
+    const QList<QPair<QString, QColor>> accentPresets = {
+        { tr( "默认蓝" ), QColor( QStringLiteral( "#0078D4" ) ) },
+        { tr( "紫罗兰" ), QColor( QStringLiteral( "#8764B8" ) ) },
+        { tr( "森绿" ), QColor( QStringLiteral( "#107C10" ) ) },
+        { tr( "珊瑚红" ), QColor( QStringLiteral( "#D13438" ) ) },
+    };
+    for ( const auto& preset : accentPresets )
+    {
+        auto* btn = new QPushButton( makeSwatchIcon( preset.second ), preset.first, codeCard );
+        btn->setCursor( Qt::PointingHandCursor );
+        const QColor targetColor = preset.second;
+        connect( btn, &QPushButton::clicked, this, [ this, targetColor ]() { applyAccent( targetColor ); } );
+        codeLayout->addWidget( btn );
+        m_accentButtons.append( qMakePair( btn, targetColor ) );
+    }
+
     mainLayout->addWidget( codeCard );
 
     auto* topRow = new QHBoxLayout;
@@ -330,4 +364,76 @@ DemoWindow::DemoWindow( const QString& styleLine, QWidget* parent )
     note->setFixedHeight( 88 );
     noteLayout->addWidget( note );
     mainLayout->addWidget( noteCard );
+
+    syncAccentButtons();
+
+#if defined( Q_OS_WIN )
+    // 暗色模式下启用 Windows 11 原生沉浸式暗色标题栏
+    if ( !m_isVista && qApp && qApp->property( "_q_colorscheme" ).toInt() == 1 )
+    {
+        using DwmSetAttrFn = HRESULT( WINAPI* )( HWND, DWORD, LPCVOID, DWORD );
+        QLibrary dwmapi( QStringLiteral( "dwmapi" ) );
+        if ( auto fn = reinterpret_cast<DwmSetAttrFn>( dwmapi.resolve( "DwmSetWindowAttribute" ) ) )
+        {
+            const BOOL useDark = TRUE;
+            constexpr DWORD kDwmwaUseImmersiveDarkMode = 20;
+            fn( reinterpret_cast<HWND>( winId() ), kDwmwaUseImmersiveDarkMode, &useDark, sizeof( useDark ) );
+        }
+    }
+#endif
+}
+
+void DemoWindow::applyAccent( const QColor& color )
+{
+    if ( !qApp )
+    {
+        return;
+    }
+
+    qApp->setProperty( "_q_accent_color", color.isValid() ? QVariant( color ) : QVariant() );
+    if ( !m_isVista )
+    {
+#ifdef Q_OS_WIN
+        qApp->setStyle( QStringLiteral( "FluentUI3" ) );
+#elif defined( HAS_FLUENTUI3_STYLE_LIB )
+        qApp->setStyle( new FluentUI3Style );
+#endif
+        QFont font = qApp->font();
+        font.setPixelSize( 13 );
+        font.setFamily( QStringLiteral( "微软雅黑" ) );
+        font.setHintingPreference( QFont::PreferNoHinting );
+        qApp->setFont( font );
+    }
+    syncAccentButtons();
+    update();
+}
+
+void DemoWindow::syncAccentButtons()
+{
+    QColor current( QStringLiteral( "#0078D4" ) );
+    if ( qApp )
+    {
+        const QVariant v = qApp->property( "_q_accent_color" );
+        if ( v.isValid() && v.canConvert<QColor>() )
+        {
+            const QColor parsed = v.value<QColor>();
+            if ( parsed.isValid() )
+            {
+                current = parsed;
+            }
+        }
+    }
+
+    for ( const auto& item : m_accentButtons )
+    {
+        QPushButton* btn   = item.first;
+        const bool active  = ( item.second.rgb() == current.rgb() );
+        btn->setProperty( ButtonAccentStyleProperty, active );
+        if ( btn->style() )
+        {
+            btn->style()->unpolish( btn );
+            btn->style()->polish( btn );
+        }
+        btn->update();
+    }
 }
