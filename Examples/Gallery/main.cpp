@@ -90,7 +90,7 @@ int main( int argc, char* argv[] )
 
     QFont font = a.font();
     font.setPixelSize( 13 );
-    font.setFamily( "微软雅黑" );
+    font.setFamily( "Microsoft YaHei UI" );
     font.setHintingPreference( QFont::PreferNoHinting );
     a.setFont( font );
 
