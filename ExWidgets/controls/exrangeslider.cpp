@@ -29,14 +29,14 @@ constexpr qreal kSliderHandlePaintRadius = 9.0;
 constexpr int kGrooveThickness = 4;
 constexpr int kTickThickness = 4;
 constexpr int kTickGap = 6;
-constexpr int kAnimDuration = 300;
+constexpr int kAnimDuration = 180;
 constexpr int kGapAboveHandle = 4;
 constexpr int kMinExtent = 24;
 constexpr int kCrossExtent = 32;
 
-constexpr qreal kInnerRadiusNormal = kSliderHandlePaintRadius * 0.55;
-constexpr qreal kInnerRadiusHovered = kSliderHandlePaintRadius * 0.65;
-constexpr qreal kInnerRadiusPressed = kSliderHandlePaintRadius * 0.40;
+constexpr qreal kInnerRadiusNormal = kSliderHandlePaintRadius * 0.50;
+constexpr qreal kInnerRadiusHovered = kSliderHandlePaintRadius * 0.73;
+constexpr qreal kInnerRadiusPressed = kSliderHandlePaintRadius * 0.38;
 
 bool isDarkPalette(const QPalette &palette)
 {

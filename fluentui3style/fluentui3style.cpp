@@ -681,14 +681,14 @@ static qreal sliderInnerRadius( QStyle::State state, bool insideHandle )
     {
         if ( state & QStyle::State_Sunken )
         {
-            return 0.40;
+            return 0.38;
         }
         else if ( insideHandle )
         {
-            return 0.70;
+            return 0.73;
         }
     }
-    return 0.55;
+    return 0.50;
 }
 
 namespace StyleOptionHelper {
@@ -1836,7 +1836,7 @@ void FluentUI3Style::drawComplexControl( ComplexControl control,
                     t->setStartValue( styleObject->property( "_q_inner_radius" ).toFloat() );
                     t->setEndValue( outerRadius * sliderInnerRadius( state, isInsideHandle ) );
                     styleObject->setProperty( "_q_end_radius", t->endValue() );
-                    t->setDuration( 300 );
+                    t->setDuration( 180 );
                     startAnimation( t );
                 }
             }
@@ -2129,7 +2129,7 @@ void FluentUI3Style::drawComplexControl( ComplexControl control,
                 }
                 if ( sub & SC_SliderHandle )
                 {
-                    float innerRadius = outerRadius * sliderInnerRadius( state, false );
+                    qreal innerRadius = outerRadius * sliderInnerRadius( state, false );
 
                     if ( option->styleObject )
                     {
