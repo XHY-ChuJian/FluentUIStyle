@@ -211,10 +211,13 @@ if(BUILD_LIBRARY)
     endif()
 endif()
 
-install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/ExWidgets/"
+# 安装阶段平铺公开头文件到 include/ExWidgets/，源码目录继续按分类维护
+file(GLOB_RECURSE EXWIDGETS_PUBLIC_HEADERS CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/ExWidgets/*.h"
+)
+list(FILTER EXWIDGETS_PUBLIC_HEADERS EXCLUDE REGEX "[/\\\\]designer[/\\\\]")
+install(FILES ${EXWIDGETS_PUBLIC_HEADERS}
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/ExWidgets
-    FILES_MATCHING PATTERN "*.h"
-    PATTERN "designer" EXCLUDE
 )
 
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/FluentUI3Colors/"
