@@ -172,7 +172,9 @@ ExWinUINavigationView::ExWinUINavigationView(QWidget *parent)
     d->line = new QFrame(this);
     d->line->setObjectName(QStringLiteral("line"));
     d->line->setFrameShape(QFrame::HLine);
-    d->line->setFrameShadow(QFrame::Sunken);
+    d->line->setFrameShadow(QFrame::Plain);
+    d->line->setLineWidth(1);
+    d->line->setFixedHeight(1);
     d->line->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
 
     d->footerNav = new ExNavTreeWidget(this);

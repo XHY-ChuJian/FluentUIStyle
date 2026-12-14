@@ -6156,6 +6156,33 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
                             qDrawShadePanel( painter, f->rect, f->palette, frameShadow == QFrame::Sunken, lw );
                         }
                         break;
+                    case QFrame::HLine :
+                    case QFrame::VLine :
+                    {
+                        const QRect r = f->rect;
+                        if ( !r.isValid() )
+                        {
+                            break;
+                        }
+
+                        PainterStateGuard psg( painter );
+                        painter->setRenderHint( QPainter::Antialiasing, false );
+
+                        const QColor lineColor = highContrastTheme ? f->palette.buttonText().color()
+                                                                   : winUI3Color( dividerStrokeDefault );
+                        const int thickness = qMax( 1, lw );
+                        if ( frameShape == QFrame::HLine )
+                        {
+                            const int y = r.y() + ( r.height() - thickness ) / 2;
+                            painter->fillRect( QRect( r.x(), y, r.width(), thickness ), lineColor );
+                        }
+                        else
+                        {
+                            const int x = r.x() + ( r.width() - thickness ) / 2;
+                            painter->fillRect( QRect( x, r.y(), thickness, r.height() ), lineColor );
+                        }
+                        break;
+                    }
                     default :
                         QProxyStyle::drawControl( element, option, painter, widget );
                 }
