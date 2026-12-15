@@ -1938,6 +1938,10 @@ void FluentUI3Style::drawComplexControl( ComplexControl control,
 
                         const auto fillColor = [ & ]() -> WINUI3Color
                         {
+                            if ( !( state & State_Enabled ) )
+                            {
+                                return fillControlDisabled;
+                            }
                             if ( state & State_HasFocus )
                             {
                                 return fillControlInputActive;
@@ -1953,20 +1957,41 @@ void FluentUI3Style::drawComplexControl( ComplexControl control,
                         proxy()->drawPrimitive( PE_FrameLineEdit, &panel, cp.painter(), widget );
                     }
 
-                    const bool isMouseOver = state & State_MouseOver;
-                    const bool hasFocus    = state & State_HasFocus;
-                    if ( isMouseOver && !hasFocus && !highContrastTheme )
-                    {
-                        drawRoundedRect( cp.painter(), frameRect, Qt::NoPen, winUI3Color( subtleHighlightColor ) );
-                    }
-
                     const auto drawUpDown = [ & ]( QStyle::SubControl sc )
                     {
                         const bool isUp  = sc == SC_SpinBoxUp;
                         const QRect rect = proxy()->subControlRect( CC_SpinBox, option, sc, widget );
-                        if ( sb->activeSubControls & sc )
+                        if ( !rect.isValid() )
                         {
-                            drawRoundedRect( cp.painter(), rect.adjusted( 1, 1, -1, -2 ), Qt::NoPen, winUI3Color( subtleHighlightColor ) );
+                            return;
+                        }
+
+                        const bool isStepEnabled = isUp ? bool( sb->stepEnabled & QAbstractSpinBox::StepUpEnabled )
+                                                        : bool( sb->stepEnabled & QAbstractSpinBox::StepDownEnabled );
+                        const bool isBtnEnabled  = ( state & State_Enabled ) && isEditable && isStepEnabled;
+                        const bool isBtnActive   = isBtnEnabled && ( sb->activeSubControls & sc );
+                        const bool isBtnPressed  = isBtnActive && ( state & State_Sunken );
+                        const bool isBtnHovered  = isBtnActive && !isBtnPressed;
+
+                        if ( isBtnHovered || isBtnPressed )
+                        {
+                            QColor btnFill;
+                            if ( highContrastTheme )
+                            {
+                                btnFill = isBtnPressed ? sb->palette.highlight().color().darker( 115 )
+                                                       : sb->palette.highlight().color();
+                            }
+                            else if ( isBtnPressed )
+                            {
+                                // 浅色主题按下加深底色，深色主题按下回落变暗，与 Hover 形成清晰反差
+                                btnFill = ( colorSchemeIndex == 0 ) ? QColor( 0, 0, 0, 30 )
+                                                                    : winUI3Color( subtlePressedColor );
+                            }
+                            else
+                            {
+                                btnFill = winUI3Color( tabBarHoverBackground );
+                            }
+                            drawRoundedRect( cp.painter(), rect.adjusted( 1, 1, -1, -2 ), Qt::NoPen, btnFill );
                         }
 
                         bool horizonal = buttonLayout != SpinBoxButtonLayout::ArrowsVertical;
@@ -1979,7 +2004,30 @@ void FluentUI3Style::drawComplexControl( ComplexControl control,
                         auto _font = assetFont;
                         _font.setPixelSize( horizonal ? 15 : 15 );
                         cp->setFont( _font );
-                        cp->setPen( sb->palette.buttonText().color() );
+
+                        QColor iconColor;
+                        if ( !isBtnEnabled )
+                        {
+                            iconColor = highContrastTheme ? sb->palette.color( QPalette::Disabled, QPalette::ButtonText )
+                                                          : winUI3Color( textDisabled );
+                        }
+                        else if ( highContrastTheme )
+                        {
+                            iconColor = ( isBtnHovered || isBtnPressed ) ? sb->palette.highlightedText().color()
+                                                                         : sb->palette.buttonText().color();
+                        }
+                        else if ( isBtnPressed )
+                        {
+                            // 对齐 WinUI 3 TextFillColorTertiary（浅色 ~45%、深色 ~54%），让 1px 细箭头按下变暗清晰可辨
+                            iconColor = sb->palette.buttonText().color();
+                            iconColor.setAlphaF( iconColor.alphaF() * ( colorSchemeIndex == 0 ? 0.45 : 0.54 ) );
+                        }
+                        else
+                        {
+                            iconColor = sb->palette.buttonText().color();
+                        }
+
+                        cp->setPen( iconColor );
                         cp->setBrush( Qt::NoBrush );
                         cp->drawText( rect, Qt::AlignCenter, c );
                     };
@@ -8083,6 +8131,13 @@ void FluentUI3Style::polish( QWidget* widget )
     {
         widget->setAttribute( Qt::WA_Hover, true );
     }
+
+#if QT_CONFIG( spinbox )
+    if ( qobject_cast<QAbstractSpinBox*>( widget ) )
+    {
+        widget->setAttribute( Qt::WA_Hover, true );
+    }
+#endif
 
 #if QT_CONFIG( progressbar )
     if ( auto* progressBar = qobject_cast<QProgressBar*>( widget );
