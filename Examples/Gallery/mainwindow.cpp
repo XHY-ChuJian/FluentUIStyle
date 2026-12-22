@@ -1177,6 +1177,8 @@ void MainWindow::initializeComponents()
         ui->gridLayout_5->addWidget( m_tableStack, 1, 0 );
     }
 
+    m_embeddedWidgetsTable->setShowGrid(false);
+    ui->tableWidget->setShowGrid(false);
     m_installedSoftwareTable = new PageInstalledSoftware( ui->tableWidget, this );
     m_embeddedWidgetsTablePage =
         m_embeddedWidgetsTable ? new PageTableWidgets( m_embeddedWidgetsTable, this ) : nullptr;

@@ -102,8 +102,11 @@ static constexpr int sliderShadowBorderWidth           = 3;
 
 static QRect comboBoxPopupPanelRect( const QWidget* popup )
 {
-    // 面板基于整个透明窗口，避免把 QFrame 的内容边距再次算进绘制区域。
-    return popup->rect().marginsRemoved(
+    // 面板基于整个透明窗口，避免把 QFrame 的内容边距再次算进绘制区域；
+    // 居中双向展开动画期间按动画当前帧矩形绘制，避免反复 resize/move 顶层窗口造成抖动。
+    const QVariant animRectVar = popup->property( ComboBoxPopupAnimRectProperty );
+    const QRect baseRect       = animRectVar.isValid() ? animRectVar.toRect() : popup->rect();
+    return baseRect.marginsRemoved(
         QMargins( FlyoutShadowBorderWidth, FlyoutShadowBorderWidth, FlyoutShadowBorderWidth, FlyoutShadowBorderWidth ) );
 }
 
@@ -1882,7 +1885,9 @@ void FluentUI3Style::drawComplexControl( ComplexControl control,
             int oldState = obj->property( "_q_stylestate" ).toInt();
             obj->setProperty( "_q_stylestate", state );
 
-            bool doTransition = ( state & State_On ) != ( oldState & State_On );
+            // 居中覆盖弹出模式下，弹窗直接盖在非可编辑 ComboBox 上，不需要箭头翻转与底边线动画。
+            const bool centeredComboPopup = !cb->editable && qApp && qApp->property( "_q_scrollHint_center" ).toBool();
+            bool doTransition             = !centeredComboPopup && ( state & State_On ) != ( oldState & State_On );
             if ( doTransition && ( state & State_Enabled ) )
             {
                 auto* existAnim          = qobject_cast<QNumberStyleAnimation*>( getAnimation( obj ) );
@@ -2233,8 +2238,10 @@ void FluentUI3Style::drawComplexControl( ComplexControl control,
                 const QBrush fillBrush = combobox->editable ? inputFillBrush( option, widget )
                                                             : controlFillBrush( &opt, ControlType::Control );
 
-                QNumberStyleAnimation* comboAnimation = qobject_cast<QNumberStyleAnimation*>( getAnimation( option->styleObject ) );
-                qreal angle                           = ( state & State_On ) ? 180.0 : 0.0;
+                const bool centeredComboPopup = !combobox->editable && qApp && qApp->property( "_q_scrollHint_center" ).toBool();
+                QNumberStyleAnimation* comboAnimation =
+                    centeredComboPopup ? nullptr : qobject_cast<QNumberStyleAnimation*>( getAnimation( option->styleObject ) );
+                qreal angle = ( !centeredComboPopup && ( state & State_On ) ) ? 180.0 : 0.0;
                 if ( comboAnimation )
                 {
                     angle = comboAnimation->currentValue();
@@ -7490,16 +7497,9 @@ int FluentUI3Style::styleHint( StyleHint hint, const QStyleOption* opt, const QW
         case SH_DockWidget_ButtonsHaveFrame :
             return 1;
         case SH_ComboBox_Popup :
-        {
-            if ( const QStyleOptionComboBox* cmb = qstyleoption_cast<const QStyleOptionComboBox*>( opt ) )
-            {
-                if ( qApp->property( "_q_scrollHint_center" ).toBool() )
-                {
-                    return !cmb->editable;
-                }
-            }
+            // 始终使用标准列表弹窗，避免 Qt 切换为 QComboMenuDelegate（菜单勾选样式）
+            // 与 QComboBoxPrivateScroller；居中对齐由 _q_scrollHint_center 路径自行定位。
             return 0;
-        }
         default :
             break;
     }
@@ -8170,13 +8170,8 @@ void FluentUI3Style::polish( QWidget* widget )
 
     if ( auto cb = qobject_cast<QComboBox*>( widget ) )
     {
-        const bool useQtCenteredPopup = qApp && qApp->property( "_q_scrollHint_center" ).toBool();
-
-        // 居中 popup 的优先级高于所有自定义动画属性。
-        // 居中模式的 polish 阶段不安装 Animator，popup 显示时
-        // 仅由 Style 校正包含透明阴影的视觉中心。
         QObject* animatorObject = cb->property( cBPopupAnimatorProperty ).value<QObject*>();
-        if ( !useQtCenteredPopup && !cb->inherits( "ExComboBox" ) && !animatorObject )
+        if ( !cb->inherits( "ExComboBox" ) && !animatorObject )
         {
             auto* animator = new ComboBoxPopupAnimator( cb, cb );
             cb->setProperty( cBPopupAnimatorProperty, QVariant::fromValue<QObject*>( animator ) );
@@ -8286,6 +8281,18 @@ void FluentUI3Style::polish( QWidget* widget )
         if ( isComboPopup || isCalendarPopup )
         {
             widget->installEventFilter( this );
+        }
+
+        if ( isComboPopup )
+        {
+            if ( QComboBox* comboBox = ComboBoxPopupAnimator::comboBoxForPopup( widget ) )
+            {
+                if ( auto* animator = static_cast<ComboBoxPopupAnimator*>(
+                         comboBox->property( cBPopupAnimatorProperty ).value<QObject*>() ) )
+                {
+                    animator->attachPopup( widget );
+                }
+            }
         }
     }
     else if ( widget && widget->windowType() == Qt::ToolTip )
@@ -8523,9 +8530,10 @@ void FluentUI3Style::updateComboBoxAnimationEffect( QApplication* app )
 
     const QVariant dropDownValue        = app->property( ComboBoxPopupDropDownAnimationEnabledProperty );
     const bool dropDownAnimationEnabled = !dropDownValue.isValid() || dropDownValue.toBool();
-    const bool customAnimationEnabled   = !app->property( "_q_scrollHint_center" ).toBool() && dropDownAnimationEnabled;
+    const bool centeredPopupEnabled     = app->property( "_q_scrollHint_center" ).toBool();
+    const bool disableQtScrollEffect    = centeredPopupEnabled || dropDownAnimationEnabled;
 
-    if ( customAnimationEnabled )
+    if ( disableQtScrollEffect )
     {
         if ( !comboBoxAnimationEffectSaved )
         {
@@ -9281,24 +9289,44 @@ bool FluentUI3Style::eventFilter( QObject* watched, QEvent* event )
     if ( auto* popup = qobject_cast<QWidget*>( watched );
          isComboBoxPopup( popup ) && ( event->type() == QEvent::Show || event->type() == QEvent::Hide ) )
     {
+        QComboBox* comboBox = ComboBoxPopupAnimator::comboBoxForPopup( popup );
+        // ExComboBox 自行接管 popup 定位与动画，样式层不再介入。
+        if ( comboBox && comboBox->inherits( "ExComboBox" ) )
+        {
+            return QProxyStyle::eventFilter( watched, event );
+        }
+
         if ( event->type() == QEvent::Show )
         {
-            // This path also covers ComboBoxes without an Animator. In centered
-            // mode the helper only corrects the visual center for the transparent
-            // shadow; it never starts an animation.
-            ComboBoxPopupAnimator::positionPopupForShadow( popup );
+            auto* animator = comboBox ? static_cast<ComboBoxPopupAnimator*>(
+                                            comboBox->property( cBPopupAnimatorProperty ).value<QObject*>() )
+                                      : nullptr;
 
-            if ( qApp && qApp->property( "_q_scrollHint_center" ).toBool() )
+            // 若 Animator 已经启动展开动画，不再改写 popup 几何，避免破坏动画首帧。
+            if ( !animator || !animator->isAnimating() )
             {
-                // QComboBox::showPopup() 在 Show 事件之后还会执行
-                // scrollTo(PositionAtCenter)，并可能因滚动条再次设置几何。
-                // 在本轮事件结束后按最终布局再校正一次；这仍然只是
-                // 一次定位，不会创建 Animator 或任何过渡动画。
+                ComboBoxPopupAnimator::positionPopupForShadow( popup );
+            }
+
+            if ( comboBox && !comboBox->isEditable() && qApp && qApp->property( "_q_scrollHint_center" ).toBool()
+                 && ( !animator || !animator->isAnimating() ) )
+            {
+                // 仅在未播放展开动画时，于本轮事件结束后按最终布局再校正一次中心，
+                // 避免干扰正在进行的双向展开动画。
                 QTimer::singleShot( 0,
                                     popup,
                                     [ popup ]
                                     {
-                                        if ( !popup->isVisible() || !qApp || !qApp->property( "_q_scrollHint_center" ).toBool() )
+                                        QComboBox* cb = ComboBoxPopupAnimator::comboBoxForPopup( popup );
+                                        if ( !popup->isVisible() || !cb || cb->isEditable() || !qApp
+                                             || !qApp->property( "_q_scrollHint_center" ).toBool() )
+                                        {
+                                            return;
+                                        }
+
+                                        if ( auto* anim = static_cast<ComboBoxPopupAnimator*>(
+                                                 cb->property( cBPopupAnimatorProperty ).value<QObject*>() );
+                                             anim && anim->isAnimating() )
                                         {
                                             return;
                                         }

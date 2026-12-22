@@ -9,26 +9,22 @@
 #include <QGraphicsProxyWidget>
 #include <QGuiApplication>
 #include <QKeyEvent>
-#include <QParallelAnimationGroup>
-#include <QPointer>
-#include <QPropertyAnimation>
+#include <QMouseEvent>
 #include <QRegion>
 #include <QScreen>
 #include <QVariant>
 #include <QVariantAnimation>
 #include <QWidget>
+#include <QtMath>
 
 #include "fluentui3styleproperties.h"
 
-static constexpr int AnimationDuration = 300;
+static constexpr int AnimationDuration                       = 300;
+static constexpr int CenteredAnimationDuration               = 200;
+static constexpr const char* ComboBoxPopupOpensAboveProperty = "_q_fluent_combo_popup_opens_above";
 
 static QGraphicsProxyWidget* comboBoxGraphicsProxy( const QComboBox* comboBox )
 {
-    if ( !comboBox )
-    {
-        return nullptr;
-    }
-
     for ( const QWidget* ancestor = comboBox; ancestor; ancestor = ancestor->parentWidget() )
     {
         if ( QGraphicsProxyWidget* proxy = ancestor->graphicsProxyWidget() )
@@ -36,8 +32,48 @@ static QGraphicsProxyWidget* comboBoxGraphicsProxy( const QComboBox* comboBox )
             return proxy;
         }
     }
-
     return nullptr;
+}
+
+static QWidget* findExistingPopup( const QComboBox* comboBox )
+{
+    if ( !comboBox )
+    {
+        return nullptr;
+    }
+
+    // 只查找已存在的 popup 容器，避免在 polish 阶段提前触发 QComboBox::view() 的懒创建。
+    for ( QObject* child : comboBox->children() )
+    {
+        auto* widget = qobject_cast<QWidget*>( child );
+        if ( widget && widget->inherits( "QComboBoxPrivateContainer" ) )
+        {
+            return widget;
+        }
+    }
+    return nullptr;
+}
+
+static QScreen* screenForWidget( const QWidget* widget )
+{
+    if ( !widget )
+    {
+        return nullptr;
+    }
+#if QT_VERSION >= QT_VERSION_CHECK( 5, 14, 0 )
+    return widget->screen();
+#else
+    return QGuiApplication::screenAt( widget->mapToGlobal( widget->rect().center() ) );
+#endif
+}
+
+static QPoint mouseEventGlobalPos( const QMouseEvent* event )
+{
+#if QT_VERSION >= QT_VERSION_CHECK( 6, 0, 0 )
+    return event->globalPosition().toPoint();
+#else
+    return event->globalPos();
+#endif
 }
 
 static void clearPopupViewMasks( const QPointer<QAbstractItemView>& popupView )
@@ -55,9 +91,20 @@ static void clearPopupViewMasks( const QPointer<QAbstractItemView>& popupView )
     }
 }
 
-static bool comboBoxAnimationPropertyEnabled( const QComboBox* comboBox, const char* propertyName, bool defaultEnabled )
+static bool isCenteredComboPopup( const QComboBox* comboBox )
 {
-    const QVariant globalValue = qApp->property( propertyName );
+    return comboBox && !comboBox->isEditable() && qApp && qApp->property( "_q_scrollHint_center" ).toBool();
+}
+
+static bool isPopupAnimationEnabled( const QComboBox* comboBox )
+{
+    // QGraphicsView 缩放场景下不启用自定义展开动画。
+    if ( comboBoxGraphicsProxy( comboBox ) )
+    {
+        return false;
+    }
+
+    const QVariant globalValue = qApp ? qApp->property( ComboBoxPopupDropDownAnimationEnabledProperty ) : QVariant();
     if ( globalValue.isValid() && !globalValue.toBool() )
     {
         return false;
@@ -65,498 +112,378 @@ static bool comboBoxAnimationPropertyEnabled( const QComboBox* comboBox, const c
 
     if ( comboBox )
     {
-        const QVariant localValue = comboBox->property( propertyName );
+        const QVariant localValue = comboBox->property( ComboBoxPopupDropDownAnimationEnabledProperty );
         if ( localValue.isValid() )
         {
             return localValue.toBool();
         }
     }
 
-    return globalValue.isValid() ? globalValue.toBool() : defaultEnabled;
-}
-
-static bool comboBoxPopupAnimationEnabled( const QComboBox* comboBox )
-{
-    // 该 Qt 私有属性选择“当前项对齐 ComboBox”的 popup 行为；
-    // 开启时不叠加任何 FluentUI3Style 自定义动画。
-    if ( qApp->property( "_q_scrollHint_center" ).toBool() )
-    {
-        return false;
-    }
-
-    // QGraphicsView 缩放时，detach/move + mask 会让 popup 看起来对齐但鼠标
-    // 命中仍落在旧的 proxy 几何上；GraphicsView 场景下先禁用展开动画。
-    if ( comboBoxGraphicsProxy( comboBox ) )
-    {
-        return false;
-    }
-
-    return comboBoxAnimationPropertyEnabled( comboBox, ComboBoxPopupDropDownAnimationEnabledProperty, true );
+    return true;
 }
 
 // 普通 QComboBox 无法在 hidePopup() 前接管关闭过程，因此这里只通过
 // QComboBoxPrivateContainer 的 Show 事件实现展开动画，关闭完全交还 Qt。
-class ComboBoxPopupAnimatorImpl final : public QObject
+ComboBoxPopupAnimator::ComboBoxPopupAnimator( QComboBox* comboBox, QObject* parent )
+    : QObject( parent ? parent : comboBox )
+    , m_comboBox( comboBox )
 {
-public:
-    explicit ComboBoxPopupAnimatorImpl( QComboBox* comboBox, QObject* parent )
-        : QObject( parent ? parent : comboBox )
-        , m_comboBox( comboBox )
-        , m_view( comboBox ? comboBox->view() : nullptr )
+    attachPopup( findExistingPopup( comboBox ) );
+}
+
+ComboBoxPopupAnimator::~ComboBoxPopupAnimator()
+{
+    stop();
+}
+
+void ComboBoxPopupAnimator::attachPopup( QWidget* popup )
+{
+    if ( !popup || !popup->inherits( "QComboBoxPrivateContainer" ) || m_popup == popup )
     {
-        if ( m_view )
-        {
-            attachPopup( m_view->window() );
-        }
+        return;
     }
 
-    ~ComboBoxPopupAnimatorImpl() override { stop(); }
-
-    void stop()
+    if ( m_popup )
     {
-        removeApplicationEventFilter();
-        if ( m_popup )
+        m_popup->removeEventFilter( this );
+    }
+    m_popup      = popup;
+    m_popupShown = popup->isVisible();
+    m_popup->installEventFilter( this );
+}
+
+void ComboBoxPopupAnimator::stop()
+{
+    setAppFilterEnabled( false );
+    if ( m_popup )
+    {
+        m_popup->removeEventFilter( this );
+        if ( isAnimating() )
         {
-            m_popup->removeEventFilter( this );
-            if ( hasActiveAnimationWork() )
-            {
-                stopAnimation( m_popup );
-            }
+            stopAnimation();
         }
-        resetAnimationState();
+    }
+    m_animation.clear();
+    m_viewDetached    = false;
+    m_centeredOpening = false;
+}
+
+bool ComboBoxPopupAnimator::eventFilter( QObject* watched, QEvent* event )
+{
+    if ( !m_comboBox || !m_popup )
+    {
+        return false;
     }
 
-protected:
-    bool eventFilter( QObject* watched, QEvent* event ) override
-    {
-        if ( !m_comboBox || !m_popup )
-        {
-            return QObject::eventFilter( watched, event );
-        }
+    const QEvent::Type type = event->type();
 
-        // popup 正在销毁：只摘过滤器，绝不再碰 view/mask。
-        if ( watched == m_popup
-             && ( event->type() == QEvent::Destroy || event->type() == QEvent::DeferredDelete ) )
+    if ( watched == m_popup )
+    {
+        // popup 正在销毁：只清状态与过滤器，绝不再碰 view/mask。
+        if ( type == QEvent::Destroy || type == QEvent::DeferredDelete )
         {
-            m_popupShown = false;
-            resetAnimationState();
-            removeApplicationEventFilter();
+            m_popupShown      = false;
+            m_viewDetached    = false;
+            m_centeredOpening = false;
+            m_animation.clear();
+            setAppFilterEnabled( false );
             m_popup.clear();
-            return QObject::eventFilter( watched, event );
+            return false;
         }
 
-        const bool animEnabled = comboBoxPopupAnimationEnabled( m_comboBox );
-
-        // 普通下拉模式校正阴影定位；居中 popup 模式只校正
-        // 当前项的视觉中心，动画相关逻辑仍由 animEnabled 完全禁用。
-        if ( watched == m_popup && event->type() == QEvent::Show )
+        if ( type == QEvent::Show )
         {
             if ( !m_popupShown )
             {
                 m_popupShown = true;
-                if ( !m_view && m_comboBox )
+                m_view       = m_comboBox->view();
+                positionPopupForShadow( m_popup );
+                if ( isPopupAnimationEnabled( m_comboBox ) )
                 {
-                    m_view = m_comboBox->view();
-                }
-                ComboBoxPopupAnimator::positionPopupForShadow( m_popup );
-                if ( animEnabled )
-                {
-                    animatePopup( m_popup );
+                    startAnimation();
                 }
             }
-            return QObject::eventFilter( watched, event );
-        }
-
-        if ( watched == m_popup && event->type() == QEvent::Hide )
-        {
-            m_popupShown = false;
-            m_popup->setProperty( ComboBoxPopupShadowPositionedProperty, QVariant() );
-            if ( hasActiveAnimationWork() )
-            {
-                stopAnimation( m_popup );
-            }
-            removeApplicationEventFilter();
-            return QObject::eventFilter( watched, event );
-        }
-
-        if ( !animEnabled )
-        {
-            // 运行中被关掉动画时收尾一次，其余事件不再进入动画分支。
-            if ( hasActiveAnimationWork() )
-            {
-                stopAnimation( m_popup );
-                removeApplicationEventFilter();
-            }
-            return QObject::eventFilter( watched, event );
-        }
-
-        if ( event->type() == QEvent::ApplicationDeactivate
-             || ( watched == m_comboBox->window() && ( event->type() == QEvent::Hide || event->type() == QEvent::Close ) ) )
-        {
-            if ( hasActiveAnimationWork() )
-            {
-                stopAnimation( m_popup );
-            }
-            removeApplicationEventFilter();
-            return QObject::eventFilter( watched, event );
-        }
-
-        // 展开完成前吞掉后续输入，避免动画几何尚未恢复时关闭或选中。
-        // view/viewport 会直接接收这些事件，所以动画期间临时从 qApp
-        // 过滤，而不是给整个应用永久安装过滤器。
-        if ( m_isOpening )
-        {
-            switch ( event->type() )
-            {
-                case QEvent::MouseButtonPress :
-                case QEvent::MouseButtonRelease :
-                case QEvent::MouseButtonDblClick :
-                    return true;
-                case QEvent::KeyPress :
-                case QEvent::KeyRelease :
-                {
-                    const int key = static_cast<QKeyEvent*>( event )->key();
-                    if ( key == Qt::Key_Escape || key == Qt::Key_Enter || key == Qt::Key_Return || key == Qt::Key_Space )
-                    {
-                        return true;
-                    }
-                    break;
-                }
-                default :
-                    break;
-            }
-        }
-
-        return QObject::eventFilter( watched, event );
-    }
-
-private:
-    bool hasActiveAnimationWork() const
-    {
-        return m_isOpening || m_viewDetached || m_animationGroup;
-    }
-
-    void resetAnimationState()
-    {
-        m_isOpening     = false;
-        m_viewDetached  = false;
-        m_animationGroup = nullptr;
-    }
-
-    void attachPopup( QWidget* popup )
-    {
-        if ( !popup || !popup->inherits( "QComboBoxPrivateContainer" ) || m_popup == popup )
-        {
-            return;
-        }
-
-        if ( m_popup )
-        {
-            m_popup->removeEventFilter( this );
-        }
-        m_popup      = popup;
-        m_popupShown = popup->isVisible();
-        m_popup->installEventFilter( this );
-    }
-
-    void installApplicationEventFilter()
-    {
-        if ( !m_applicationFilterInstalled )
-        {
-            qApp->installEventFilter( this );
-            m_applicationFilterInstalled = true;
-        }
-    }
-
-    void removeApplicationEventFilter()
-    {
-        if ( m_applicationFilterInstalled )
-        {
-            qApp->removeEventFilter( this );
-            m_applicationFilterInstalled = false;
-        }
-    }
-
-    void animatePopup( QWidget* popup )
-    {
-        stopAnimation( popup );
-
-        if ( !beginPopupAnimation( popup ) )
-        {
-            return;
-        }
-
-        installApplicationEventFilter();
-        startPopupAnimation( popup );
-    }
-
-    bool beginPopupAnimation( QWidget* popup )
-    {
-        if ( !m_view && m_comboBox )
-        {
-            m_view = m_comboBox->view();
-        }
-        auto* popupView           = m_view.data();
-        auto* popupLayout         = popup->layout();
-        auto* popupBoxLayout      = qobject_cast<QBoxLayout*>( popupLayout );
-        const int viewLayoutIndex = popupLayout && popupView ? popupLayout->indexOf( popupView ) : -1;
-        if ( !popupView || !popupBoxLayout || viewLayoutIndex < 0 )
-        {
             return false;
         }
 
-        m_isOpening     = true;
-        m_finalGeometry = popup->geometry();
-        m_opensAbove    = popup->property( ComboBoxPopupOpensAboveProperty ).toBool();
+        if ( type == QEvent::Hide )
+        {
+            m_popupShown = false;
+            m_popup->setProperty( ComboBoxPopupShadowPositionedProperty, QVariant() );
+            if ( isAnimating() )
+            {
+                stopAnimation();
+            }
+            setAppFilterEnabled( false );
+            return false;
+        }
+    }
 
-        m_popupLayout       = popupLayout;
-        m_viewLayoutIndex   = viewLayoutIndex;
-        m_finalViewPosition = popupView->pos();
-        m_viewBottomMargin  = qMax( 0, m_finalGeometry.height() - ( popupView->geometry().bottom() + 1 ) );
+    if ( !isAnimating() )
+    {
+        return false;
+    }
 
-        // 动画开始前清掉残留 mask；过程中由 updateViewClip 临时裁剪。
+    // 动画进行中遇到关闭、失活或动画开关被关掉：立即收尾还原。
+    if ( !isPopupAnimationEnabled( m_comboBox ) || type == QEvent::ApplicationDeactivate
+         || ( watched == m_comboBox->window() && ( type == QEvent::Hide || type == QEvent::Close ) ) )
+    {
+        stopAnimation();
+        return false;
+    }
+
+    // 展开期间遇到新的鼠标按下或确认/取消按键：立即结束动画并还原几何；
+    // 点在滑入中的菜单内部时消费本次点击，防止误选中错位项。
+    if ( type == QEvent::MouseButtonPress || type == QEvent::MouseButtonDblClick )
+    {
+        const QPoint globalPos = mouseEventGlobalPos( static_cast<QMouseEvent*>( event ) );
+        const bool insidePopup = m_popup->geometry().contains( globalPos );
+        stopAnimation();
+        return insidePopup;
+    }
+
+    if ( type == QEvent::KeyPress )
+    {
+        const int key = static_cast<QKeyEvent*>( event )->key();
+        if ( key == Qt::Key_Escape || key == Qt::Key_Enter || key == Qt::Key_Return || key == Qt::Key_Space )
+        {
+            stopAnimation();
+        }
+    }
+
+    return false;
+}
+
+bool ComboBoxPopupAnimator::isAnimating() const
+{
+    return m_viewDetached || m_animation;
+}
+
+void ComboBoxPopupAnimator::setAppFilterEnabled( bool enabled )
+{
+    if ( !qApp || m_applicationFilterInstalled == enabled )
+    {
+        return;
+    }
+
+    if ( enabled )
+    {
+        qApp->installEventFilter( this );
+    }
+    else
+    {
+        qApp->removeEventFilter( this );
+    }
+    m_applicationFilterInstalled = enabled;
+}
+
+void ComboBoxPopupAnimator::startAnimation()
+{
+    stopAnimation();
+
+    if ( !m_popup || !m_comboBox )
+    {
+        return;
+    }
+
+    m_view                    = m_comboBox->view();
+    auto* popupView           = m_view.data();
+    auto* popupBoxLayout      = qobject_cast<QBoxLayout*>( m_popup->layout() );
+    const int viewLayoutIndex = popupBoxLayout && popupView ? popupBoxLayout->indexOf( popupView ) : -1;
+    if ( !popupView || !popupBoxLayout || viewLayoutIndex < 0 )
+    {
+        return;
+    }
+
+    m_finalGeometry     = m_popup->geometry();
+    m_centeredOpening   = isCenteredComboPopup( m_comboBox );
+    m_opensAbove        = m_popup->property( ComboBoxPopupOpensAboveProperty ).toBool();
+    m_popupLayout       = popupBoxLayout;
+    m_viewLayoutIndex   = viewLayoutIndex;
+    m_finalViewPosition = popupView->pos();
+    m_viewBottomMargin  = qMax( 0, m_finalGeometry.height() - ( popupView->geometry().bottom() + 1 ) );
+
+    if ( m_centeredOpening )
+    {
+        // WinUI 3 SplitOpen：顶层窗口与 view 保持静止不动（避免 Windows 下 resize+move 抖动），
+        // 仅在透明窗口内同步扩大面板绘制矩形和 view 裁剪区域。
+        const int comboTop    = m_comboBox->mapToGlobal( QPoint( 0, 0 ) ).y();
+        const int comboBottom = m_comboBox->mapToGlobal( QPoint( 0, m_comboBox->height() ) ).y() - 1;
+        const int startTop    = qBound( m_finalGeometry.top(), comboTop - m_finalViewPosition.y(), m_finalGeometry.bottom() );
+        const int startBottom = qBound( startTop, comboBottom + m_viewBottomMargin, m_finalGeometry.bottom() );
+        if ( startTop == m_finalGeometry.top() && startBottom == m_finalGeometry.bottom() )
+        {
+            m_centeredOpening = false;
+            return;
+        }
+        m_localStartTop    = startTop - m_finalGeometry.top();
+        m_localStartBottom = startBottom - m_finalGeometry.top();
         clearPopupViewMasks( m_view );
-
-        popupLayout->removeWidget( popupView );
+    }
+    else
+    {
+        m_startViewY = m_opensAbove ? 1 : ( m_finalViewPosition.y() - popupView->height() );
+        clearPopupViewMasks( m_view );
+        popupBoxLayout->removeWidget( popupView );
         m_viewDetached = true;
-        return true;
     }
 
-    void startPopupAnimation( QWidget* popup )
-    {
-        auto* popupView = m_view.data();
-        if ( !popupView )
-        {
-            return;
-        }
+    setAppFilterEnabled( true );
+    applyAnimationProgress( 0.0 );
 
-        QPoint startViewPosition = m_finalViewPosition;
-        if ( m_opensAbove )
-        {
-            startViewPosition.setY( 1 );
-        }
-        else
-        {
-            startViewPosition.ry() -= popupView->height();
-        }
+    auto* animation = new QVariantAnimation( m_popup );
+    animation->setStartValue( 0.0 );
+    animation->setEndValue( 1.0 );
+    animation->setDuration( m_centeredOpening ? CenteredAnimationDuration : AnimationDuration );
+    animation->setEasingCurve( QEasingCurve::OutCubic );
 
-        popup->setFixedHeight( 1 );
-        if ( m_opensAbove )
-        {
-            popup->move( m_finalGeometry.x(), m_finalGeometry.bottom() );
-        }
-        else
-        {
-            popup->move( m_finalGeometry.topLeft() );
-        }
-        popupView->move( startViewPosition );
-        updateViewClip( popup, popupView );
+    connect( animation,
+             &QVariantAnimation::valueChanged,
+             this,
+             [ this ]( const QVariant& value ) { applyAnimationProgress( value.toReal() ); } );
+    connect( animation,
+             &QVariantAnimation::finished,
+             this,
+             [ this ]
+             {
+                 m_animation.clear();
+                 restorePopup();
+                 setAppFilterEnabled( false );
+             } );
 
-        m_animationGroup = new QParallelAnimationGroup( popup );
-
-        auto* heightAnimation = new QVariantAnimation( m_animationGroup );
-        heightAnimation->setStartValue( 1 );
-        heightAnimation->setEndValue( m_finalGeometry.height() );
-        heightAnimation->setDuration( AnimationDuration );
-        heightAnimation->setEasingCurve( QEasingCurve::OutCubic );
-
-        connect( heightAnimation,
-                 &QVariantAnimation::valueChanged,
-                 this,
-                 [ this, popup ]( const QVariant& value )
-                 {
-                     if ( !m_view )
-                     {
-                         return;
-                     }
-                     const int height = value.toInt();
-                     popup->setFixedHeight( height );
-
-                     if ( m_opensAbove )
-                     {
-                         popup->move( m_finalGeometry.x(), m_finalGeometry.bottom() - height + 1 );
-                     }
-                     else
-                     {
-                         popup->move( m_finalGeometry.topLeft() );
-                     }
-                     updateViewClip( popup, m_view );
-                 } );
-
-        auto* viewAnimation = new QPropertyAnimation( popupView, "pos", m_animationGroup );
-        viewAnimation->setStartValue( startViewPosition );
-        viewAnimation->setEndValue( m_finalViewPosition );
-        viewAnimation->setDuration( AnimationDuration );
-        viewAnimation->setEasingCurve( QEasingCurve::OutCubic );
-        connect( viewAnimation,
-                 &QPropertyAnimation::valueChanged,
-                 this,
-                 [ this, popup, popupView ]( const QVariant& )
-                 {
-                     if ( m_view )
-                     {
-                         updateViewClip( popup, popupView );
-                     }
-                 } );
-
-        m_animationGroup->addAnimation( heightAnimation );
-        m_animationGroup->addAnimation( viewAnimation );
-
-        connect( m_animationGroup,
-                 &QParallelAnimationGroup::finished,
-                 this,
-                 [ this, popup ]
-                 {
-                     restorePopup( popup );
-                     restoreHeightConstraints( popup );
-                     m_animationGroup = nullptr;
-                     m_isOpening      = false;
-                     removeApplicationEventFilter();
-                 } );
-
-        m_animationGroup->start( QAbstractAnimation::DeleteWhenStopped );
-    }
-
-    void stopAnimation( QWidget* popup )
-    {
-        const bool hadAnimation = m_animationGroup;
-
-        if ( m_animationGroup )
-        {
-            m_animationGroup->stop();
-            m_animationGroup = nullptr;
-        }
-
-        m_isOpening = false;
-        removeApplicationEventFilter();
-        if ( hadAnimation || m_viewDetached )
-        {
-            restorePopup( popup );
-        }
-        restoreHeightConstraints( popup );
-    }
-
-    void restorePopup( QWidget* popup )
-    {
-        if ( popup && m_finalGeometry.isValid() )
-        {
-            popup->setFixedHeight( m_finalGeometry.height() );
-            popup->move( m_finalGeometry.topLeft() );
-        }
-
-        if ( !m_viewDetached || !m_view || !m_popupLayout )
-        {
-            m_viewDetached = false;
-            clearPopupViewMasks( m_view );
-            return;
-        }
-
-        auto* popupView = m_view.data();
-        popupView->move( m_finalViewPosition );
-        // 动画结束：清掉裁剪 mask，恢复可点选。
-        clearPopupViewMasks( m_view );
-
-        auto* boxLayout = qobject_cast<QBoxLayout*>( m_popupLayout.data() );
-        if ( !boxLayout )
-        {
-            m_viewDetached = false;
-            return;
-        }
-
-        boxLayout->insertWidget( m_viewLayoutIndex, popupView );
-        m_viewDetached = false;
-    }
-
-    void updateViewClip( QWidget* popup, QWidget* popupView )
-    {
-        if ( !popup || !popupView || !m_viewDetached )
-        {
-            return;
-        }
-
-        // The final layout position defines the actual content area.  Clip
-        // the detached moving view to that area instead of to popup->rect(),
-        // whose top and bottom also contain the transparent shadow reserve.
-        const int contentHeight = popup->height() - m_finalViewPosition.y() - m_viewBottomMargin;
-        if ( contentHeight <= 0 )
-        {
-            popupView->setMask( QRegion( QRect( -1, -1, 1, 1 ) ) );
-            return;
-        }
-
-        const QRect contentRect( m_finalViewPosition.x(), m_finalViewPosition.y(), popupView->width(), contentHeight );
-        const QRect visibleRect = contentRect.intersected( popupView->geometry() );
-        if ( visibleRect.isEmpty() )
-        {
-            popupView->setMask( QRegion( QRect( -1, -1, 1, 1 ) ) );
-            return;
-        }
-
-        const QRect localVisibleRect = visibleRect.translated( -popupView->pos() );
-        if ( localVisibleRect == popupView->rect() )
-        {
-            popupView->clearMask();
-        }
-        else
-        {
-            popupView->setMask( QRegion( localVisibleRect ) );
-        }
-    }
-
-    void restoreHeightConstraints( QWidget* popup )
-    {
-        if ( !popup )
-        {
-            return;
-        }
-        popup->setMinimumHeight( 0 );
-        popup->setMaximumHeight( QWIDGETSIZE_MAX );
-    }
-
-    QPointer<QComboBox> m_comboBox;
-    QPointer<QAbstractItemView> m_view;
-    QPointer<QWidget> m_popup;
-    QPointer<QParallelAnimationGroup> m_animationGroup;
-    QPointer<QLayout> m_popupLayout;
-    QRect m_finalGeometry;
-    QPoint m_finalViewPosition;
-    int m_viewBottomMargin            = 0;
-    int m_viewLayoutIndex             = -1;
-    bool m_isOpening                  = false;
-    bool m_viewDetached               = false;
-    bool m_opensAbove                 = false;
-    bool m_popupShown                 = false;
-    bool m_applicationFilterInstalled = false;
-};
-
-ComboBoxPopupAnimator::ComboBoxPopupAnimator( QComboBox* comboBox, QObject* parent )
-    : QObject( parent ? parent : comboBox )
-    , m_impl( new ComboBoxPopupAnimatorImpl( comboBox, this ) )
-{
+    m_animation = animation;
+    animation->start( QAbstractAnimation::DeleteWhenStopped );
 }
 
-ComboBoxPopupAnimator::~ComboBoxPopupAnimator() = default;
-
-void ComboBoxPopupAnimator::stop()
+void ComboBoxPopupAnimator::applyAnimationProgress( qreal progress )
 {
-    m_impl->stop();
+    if ( !m_popup || !m_view )
+    {
+        return;
+    }
+
+    if ( m_centeredOpening )
+    {
+        const int maxBottom = qMax( 0, m_finalGeometry.height() - 1 );
+        const int top       = qRound( m_localStartTop * ( 1.0 - progress ) );
+        const int bottom    = qRound( m_localStartBottom + ( maxBottom - m_localStartBottom ) * progress );
+        const int height    = qMax( 1, bottom - top + 1 );
+        const QRect animRect( 0, top, m_finalGeometry.width(), height );
+
+        m_popup->setProperty( ComboBoxPopupAnimRectProperty, animRect );
+        updateViewClip( top + m_finalViewPosition.y(), height - m_finalViewPosition.y() - m_viewBottomMargin );
+        m_popup->update();
+        return;
+    }
+
+    if ( !m_viewDetached )
+    {
+        return;
+    }
+
+    const int targetHeight = qMax( 1, m_finalGeometry.height() );
+    const int height       = qBound( 1, qRound( 1.0 + ( targetHeight - 1 ) * progress ), targetHeight );
+    const int popupY       = m_opensAbove ? ( m_finalGeometry.bottom() - height + 1 ) : m_finalGeometry.y();
+    const int viewY        = qRound( m_startViewY + ( m_finalViewPosition.y() - m_startViewY ) * progress );
+
+    const QPoint targetPos( m_finalGeometry.x(), popupY );
+    m_popup->setFixedHeight( height );
+    if ( m_popup->pos() != targetPos )
+    {
+        m_popup->move( targetPos );
+    }
+    m_view->move( m_finalViewPosition.x(), viewY );
+    updateViewClip( m_finalViewPosition.y(), m_popup->height() - m_finalViewPosition.y() - m_viewBottomMargin );
 }
 
-bool ComboBoxPopupAnimator::isEnabled( const QComboBox* comboBox )
+void ComboBoxPopupAnimator::stopAnimation()
 {
-    return comboBoxPopupAnimationEnabled( comboBox );
+    const bool needRestore = isAnimating();
+    if ( m_animation )
+    {
+        m_animation->disconnect( this );
+        m_animation->stop();
+        m_animation.clear();
+    }
+
+    setAppFilterEnabled( false );
+    if ( needRestore )
+    {
+        restorePopup();
+    }
+}
+
+void ComboBoxPopupAnimator::restorePopup()
+{
+    if ( m_popup )
+    {
+        if ( m_popup->property( ComboBoxPopupAnimRectProperty ).isValid() )
+        {
+            m_popup->setProperty( ComboBoxPopupAnimRectProperty, QVariant() );
+            m_popup->update();
+        }
+        if ( m_viewDetached )
+        {
+            m_popup->setMinimumHeight( 0 );
+            m_popup->setMaximumHeight( QWIDGETSIZE_MAX );
+            if ( m_finalGeometry.isValid() )
+            {
+                m_popup->setGeometry( m_finalGeometry );
+            }
+        }
+    }
+
+    clearPopupViewMasks( m_view );
+    if ( m_viewDetached && m_view && m_popupLayout )
+    {
+        m_view->move( m_finalViewPosition );
+        if ( auto* boxLayout = qobject_cast<QBoxLayout*>( m_popupLayout.data() ) )
+        {
+            boxLayout->insertWidget( m_viewLayoutIndex, m_view.data() );
+        }
+    }
+    m_viewDetached    = false;
+    m_centeredOpening = false;
+}
+
+void ComboBoxPopupAnimator::updateViewClip( int contentTop, int contentHeight )
+{
+    if ( !m_popup || !m_view )
+    {
+        return;
+    }
+
+    auto* popupView         = m_view.data();
+    // 仅露出当前面板内容区域，避免列表内容画入上下透明阴影预留区。
+    const QRect visibleRect = contentHeight > 0
+                                  ? QRect( m_finalViewPosition.x(), contentTop, popupView->width(), contentHeight )
+                                        .intersected( popupView->geometry() )
+                                  : QRect();
+    if ( visibleRect.isEmpty() )
+    {
+        popupView->setMask( QRegion( QRect( -1, -1, 1, 1 ) ) );
+        return;
+    }
+
+    const QRect localVisibleRect = visibleRect.translated( -popupView->pos() );
+    if ( localVisibleRect == popupView->rect() )
+    {
+        popupView->clearMask();
+    }
+    else
+    {
+        popupView->setMask( QRegion( localVisibleRect ) );
+    }
 }
 
 QComboBox* ComboBoxPopupAnimator::comboBoxForPopup( const QWidget* popup )
 {
-    const QWidget* parent = popup;
-    while ( parent )
+    for ( const QWidget* parent = popup; parent; parent = parent->parentWidget() )
     {
         if ( auto* comboBox = qobject_cast<const QComboBox*>( parent ) )
         {
             return const_cast<QComboBox*>( comboBox );
         }
-        parent = parent->parentWidget();
     }
     return nullptr;
 }
@@ -569,8 +496,7 @@ void ComboBoxPopupAnimator::positionPopupForShadow( QWidget* popup )
         return;
     }
 
-    const bool useCenteredPopup =
-        qApp && qApp->property( "_q_scrollHint_center" ).toBool();
+    const bool useCenteredPopup = isCenteredComboPopup( comboBox );
     if ( !useCenteredPopup && popup->property( ComboBoxPopupShadowPositionedProperty ).toBool() )
     {
         return;
@@ -582,23 +508,18 @@ void ComboBoxPopupAnimator::positionPopupForShadow( QWidget* popup )
         return;
     }
 
-    // 与 QComboBox::showPopup() 相同：锚点用角点 mapToGlobal，不用
-    // topLeft + size()。GraphicsView 缩放时后者会把未缩放高度混进 Y。
-    const QPoint above = comboBox->mapToGlobal( QPoint( 0, 0 ) );
-    const QPoint below = comboBox->mapToGlobal( QPoint( 0, comboBox->height() ) );
+    // 与 QComboBox::showPopup() 相同：锚点用角点 mapToGlobal，避免 GraphicsView 缩放下混入未缩放高度。
+    const QPoint above        = comboBox->mapToGlobal( QPoint( 0, 0 ) );
+    const QPoint below        = comboBox->mapToGlobal( QPoint( 0, comboBox->height() ) );
     const int comboBoxCenterY = ( above.y() + below.y() ) / 2;
-    const bool opensAbove = geometry.center().y() < ( above.y() + below.y() ) / 2;
+    bool opensAbove           = geometry.center().y() < comboBoxCenterY;
 
-    // QGraphicsProxyWidget 里 Qt 已在同一变换空间算好 popup；再改 geometry
-    // 容易让绘制和命中错位。这里只记录方向，保留 showPopup() 结果。
-    if ( comboBoxGraphicsProxy( comboBox ) )
+    // QGraphicsProxyWidget 场景保留 Qt 自身几何，仅抬高 zValue 并记录方向。
+    if ( QGraphicsProxyWidget* comboProxy = comboBoxGraphicsProxy( comboBox ) )
     {
         if ( QGraphicsProxyWidget* popupProxy = popup->graphicsProxyWidget() )
         {
-            if ( QGraphicsProxyWidget* comboProxy = comboBoxGraphicsProxy( comboBox ) )
-            {
-                popupProxy->setZValue( comboProxy->zValue() + 1.0 );
-            }
+            popupProxy->setZValue( comboProxy->zValue() + 1.0 );
         }
         if ( !useCenteredPopup )
         {
@@ -609,64 +530,62 @@ void ComboBoxPopupAnimator::positionPopupForShadow( QWidget* popup )
         return;
     }
 
+    QScreen* targetScreen = screenForWidget( comboBox );
+    if ( !targetScreen )
+    {
+        targetScreen = screenForWidget( popup );
+    }
+    const QRect available = targetScreen ? targetScreen->availableGeometry() : QRect();
+
     if ( useCenteredPopup )
     {
-        // Qt 用 currentItemRect 对齐当前项，但它不知道 popup 窗口内部
-        // 还有一圈透明阴影和内边距，所以内容视觉上会偏下。
-        // 直接对齐当前项与 ComboBox 的实际中心，自动包含阴影、
-        // layout margin 和不同的 item 高度。这里只移动窗口，不创建动画。
+        // 居中模式：先将当前项滚到列表中部，再按 popup 内部相对坐标计算当前项中心，
+        // 避免隐藏窗口刚 setGeometry、尚未 show_sys 时 mapToGlobal 读到上一次停留的旧屏幕坐标。
+        if ( QLayout* layout = popup->layout() )
+        {
+            layout->activate();
+        }
         QAbstractItemView* view = comboBox->view();
         if ( view && view->viewport() && view->currentIndex().isValid() )
         {
+            view->scrollTo( view->currentIndex(), QAbstractItemView::PositionAtCenter );
             const QRect currentItemRect = view->visualRect( view->currentIndex() );
             if ( currentItemRect.isValid() )
             {
-                const int currentItemCenterY =
-                    view->viewport()->mapToGlobal( currentItemRect.center() ).y();
-                geometry.translate( 0, comboBoxCenterY - currentItemCenterY );
+                const int itemCenterInPopupY = view->viewport()->mapTo( popup, currentItemRect.center() ).y();
+                geometry.moveTop( comboBoxCenterY - itemCenterInPopupY );
             }
         }
     }
     else
     {
-        // 普通下拉模式：宽度/水平位置已由
-        // SC_ComboBoxListBoxPopup + showPopup() 定好，这里只补
-        // FlyoutPopupOffset 与阴影预留。
-        const int shadow = FlyoutShadowBorderWidth;
-        if ( opensAbove )
+        // 普通下拉模式：补齐 FlyoutPopupOffset 与阴影预留；若目标侧放不下而另一侧放得下则直接翻转，
+        // 避免末尾 qBound 把 popup 往回推从而盖住 ComboBox。
+        const int shadow   = FlyoutShadowBorderWidth;
+        const int belowTop = below.y() + FlyoutPopupOffset - shadow;
+        const int aboveTop = above.y() - FlyoutPopupOffset + shadow - geometry.height();
+
+        if ( available.isValid() )
         {
-            // QRect::bottom() 包含末像素；减 1 使上下方向的面板间距对称。
-            geometry.moveBottom( above.y() - FlyoutPopupOffset - 1 + shadow );
+            const bool fitsBelow = ( belowTop + geometry.height() - 1 ) <= available.bottom();
+            const bool fitsAbove = aboveTop >= available.top();
+
+            if ( !opensAbove && !fitsBelow && fitsAbove )
+            {
+                opensAbove = true;
+            }
+            else if ( opensAbove && !fitsAbove && fitsBelow )
+            {
+                opensAbove = false;
+            }
         }
-        else
-        {
-            geometry.moveTop( below.y() + FlyoutPopupOffset - shadow );
-        }
+
+        geometry.moveTop( opensAbove ? aboveTop : belowTop );
     }
 
-    // 首次显示前 popup 的屏幕信息可能尚未更新，按锚点屏幕约束 Y。
-    // X 和宽度保留 showPopup() 的结果，避免再次覆盖 Qt 的水平定位。
-    QScreen* targetScreen = nullptr;
-#if QT_VERSION >= QT_VERSION_CHECK( 5, 14, 0 )
-    targetScreen = comboBox->screen();
-#else
-    targetScreen = QGuiApplication::screenAt( comboBox->mapToGlobal( comboBox->rect().center() ) );
-#endif
-    if ( !targetScreen )
+    if ( available.isValid() && geometry.height() <= available.height() )
     {
-#if QT_VERSION >= QT_VERSION_CHECK( 5, 14, 0 )
-        targetScreen = popup->screen();
-#else
-        targetScreen = QGuiApplication::screenAt( popup->mapToGlobal( popup->rect().center() ) );
-#endif
-    }
-    if ( targetScreen )
-    {
-        const QRect available = targetScreen->availableGeometry();
-        if ( geometry.height() <= available.height() )
-        {
-            geometry.moveTop( qBound( available.top(), geometry.top(), available.bottom() - geometry.height() + 1 ) );
-        }
+        geometry.moveTop( qBound( available.top(), geometry.top(), available.bottom() - geometry.height() + 1 ) );
     }
 
     popup->setGeometry( geometry );

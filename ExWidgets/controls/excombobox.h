@@ -24,6 +24,7 @@ public:
     void hidePopup() override;
 
 protected:
+    bool eventFilter( QObject* watched, QEvent* event ) override;
     void hideEvent( QHideEvent* event ) override;
     void paintEvent( QPaintEvent* event ) override;
 
@@ -36,12 +37,13 @@ private:
     };
 
     QWidget* popupContainer() const;
+    void positionPopup( QWidget* popup );
     bool startAnimation( QWidget* popup, AnimationState state );
     void setAnimationProgress( QWidget* popup, qreal progress );
     void finishAnimation( QWidget* popup );
     void stopAnimation();
     void restorePopup( QWidget* popup );
-    void updateViewClip( QWidget* popup, QWidget* popupView );
+    void updateViewClip( QWidget* popup, QWidget* popupView, int contentTop, int contentHeight );
     void hidePopupImmediately();
 
     QPointer<QWidget> m_popup;
@@ -50,9 +52,12 @@ private:
     QPoint m_finalViewPosition;
     QPoint m_collapsedViewPosition;
     QRegion m_originalViewMask;
-    int m_viewBottomMargin = 0;
-    int m_viewLayoutIndex  = -1;
-    bool m_viewDetached    = false;
-    bool m_opensAbove      = false;
-    AnimationState m_state = AnimationState::Idle;
+    int m_localStartTop       = 0;
+    int m_localStartBottom    = 0;
+    int m_viewBottomMargin    = 0;
+    int m_viewLayoutIndex     = -1;
+    bool m_viewDetached       = false;
+    bool m_opensAbove         = false;
+    bool m_centeredAnimation  = false;
+    AnimationState m_state    = AnimationState::Idle;
 };

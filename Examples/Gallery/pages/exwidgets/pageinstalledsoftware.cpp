@@ -340,7 +340,7 @@ void PageInstalledSoftware::initialize()
     table->horizontalHeader()->setFixedHeight(32);
     table->verticalHeader()->setVisible(false);
     table->setAlternatingRowColors(true);
-    table->setShowGrid(true);
+    table->setShowGrid(false);
     table->setIconSize(QSize(20, 20));
 
     {
