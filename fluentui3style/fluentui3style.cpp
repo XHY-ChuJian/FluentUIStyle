@@ -2821,8 +2821,8 @@ void FluentUI3Style::drawPrimitive( PrimitiveElement element, const QStyleOption
                     QNumberStyleAnimation* t = new QNumberStyleAnimation( styleObject );
                     t->setStartValue( animationValue( styleObject, "_q_thumb_pos", oldState & State_On ? 1.0f : 0.0f ) );
                     t->setEndValue( state & State_On ? 1.0f : 0.0f );
-                    t->setDuration( 150 );
-                    t->setFrameRate( QStyleAnimation::DefaultFps );
+                    t->setDuration( 180 );
+                    t->setFrameRate( QStyleAnimation::SixtyFps );
                     startAnimationEx( t, styleObject, "_q_thumb_pos" );
                 }
                 if ( ( state & State_MouseOver ) != ( oldState & State_MouseOver ) )

@@ -16,7 +16,7 @@
 #include <QVBoxLayout>
 
 static constexpr int kTabBarFluentIconPx = 16;
-static constexpr int kPivotTabIconPx = 18;
+static constexpr int kPivotTabIconPx = 16;
 
 static void applySectionHeadingFont(QLabel *label, int pixelSize)
 {
@@ -33,12 +33,12 @@ static void applySectionDescriptionStyle(QLabel *label)
 
 static void styleTabPageLabel(QLabel *page, const QColor &background)
 {
-    QPalette pal = page->palette();
-    pal.setColor(QPalette::Window, background);
-    pal.setColor(QPalette::WindowText, Qt::black);
-    pal.setColor(QPalette::Text, Qt::black);
-    page->setAutoFillBackground(true);
-    page->setPalette(pal);
+    // QPalette pal = page->palette();
+    // pal.setColor(QPalette::Window, background);
+    // pal.setColor(QPalette::WindowText, Qt::black);
+    // pal.setColor(QPalette::Text, Qt::black);
+    // page->setAutoFillBackground(true);
+    // page->setPalette(pal);
 }
 
 PageTab::PageTab(QWidget *parent)
@@ -321,7 +321,7 @@ void PageTab::setupNavigationTabs(QVBoxLayout *mainLayout)
         page->setObjectName(QStringLiteral("tsw_nav_body_%1").arg(i));
         page->setAlignment(Qt::AlignCenter);
         page->setMinimumHeight(220);
-        styleTabPageLabel(page, navPageColors[i]);
+        // styleTabPageLabel(page, navPageColors[i]);
         m_navigationTabWidget->addTab(page, navNames.at(i));
     }
 
@@ -374,7 +374,8 @@ void PageTab::addTabBarSection(QVBoxLayout *layout,
     {
         QFont pivotFont = tabBar->font();
         pivotFont.setPixelSize(15);
-        pivotFont.setWeight(QFont::Bold);
+        pivotFont.setHintingPreference(QFont::PreferNoHinting);
+        pivotFont.setBold(true);
         tabBar->setFont(pivotFont);
         tabBar->setIconSize(QSize(kPivotTabIconPx, kPivotTabIconPx));
     }

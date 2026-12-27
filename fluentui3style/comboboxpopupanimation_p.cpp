@@ -20,7 +20,7 @@
 #include "fluentui3styleproperties.h"
 
 static constexpr int AnimationDuration                       = 300;
-static constexpr int CenteredAnimationDuration               = 200;
+static constexpr int CenteredAnimationDuration               = 280;
 static constexpr const char* ComboBoxPopupOpensAboveProperty = "_q_fluent_combo_popup_opens_above";
 
 static QGraphicsProxyWidget* comboBoxGraphicsProxy( const QComboBox* comboBox )
