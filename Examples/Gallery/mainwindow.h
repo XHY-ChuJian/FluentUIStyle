@@ -91,6 +91,7 @@ private:
     void buildMainMenus();
     void setupTabs();
     void setupButtonsAndIcons();
+    void setupGroupBoxes();
     void setupAccentColorWidget();
     void setupMdiArea();
     void setupHomePage();

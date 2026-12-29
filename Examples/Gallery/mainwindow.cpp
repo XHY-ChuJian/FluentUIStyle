@@ -1132,6 +1132,7 @@ void MainWindow::initializeComponents()
     setupProgressRingPage();
     setupSystemResourcesPage();
     setupHomePage();
+    setupGroupBoxes();
 
     // Configure stacked widget
     ui->stackedWidget->setVerticalMode( true );
@@ -2073,6 +2074,102 @@ void MainWindow::setupToolButtonWithMenu()
 
     ui->toolButton_3->setMenu( menu );
     ui->toolButton_4->setMenu( menu );
+}
+
+void MainWindow::setupGroupBoxes()
+{
+    if ( !ui->widget_8 || !ui->gridLayout_11 || !ui->groupBox || !ui->groupBox_2 )
+    {
+        return;
+    }
+
+    // 将 GroupBox 卡片从水平 QSplitter 中移出，像上方 Slider 卡片一样单独占一整行。
+    if ( ui->splitter )
+    {
+        if ( QWidget* host = ui->splitter->parentWidget() )
+        {
+            if ( auto* parentGrid = qobject_cast<QGridLayout*>( host->layout() ) )
+            {
+                ui->widget_8->setParent( host );
+                parentGrid->addWidget( ui->widget_8, parentGrid->rowCount(), 0 );
+            }
+        }
+    }
+
+    auto fillSampleChecks = []( QGroupBox* box, const QString& item1, const QString& item2 )
+    {
+        auto* lay = new QVBoxLayout( box );
+        lay->setContentsMargins( 10, 8, 10, 10 );
+        lay->setSpacing( 6 );
+        auto* cb1 = new QCheckBox( item1, box );
+        auto* cb2 = new QCheckBox( item2, box );
+        cb1->setChecked( true );
+        lay->addWidget( cb1 );
+        lay->addWidget( cb2 );
+    };
+
+    ui->gridLayout_11->setHorizontalSpacing( 12 );
+    ui->gridLayout_11->setVerticalSpacing( 10 );
+
+    // 顶部标题栏：左侧标题 + 右侧 CheckBox 开关统一控制 4 个 GroupBox 的 checkable 显示/隐藏
+    ui->gridLayout_11->removeWidget( ui->label_8 );
+    auto* headerRow = new QHBoxLayout();
+    headerRow->setContentsMargins( 0, 0, 0, 0 );
+    headerRow->setSpacing( 8 );
+    headerRow->addWidget( ui->label_8 );
+    headerRow->addStretch( 1 );
+
+    auto* checkableSwitch = new QCheckBox( tr( "显示复选框" ), ui->widget_8 );
+    checkableSwitch->setProperty( SwitchStyleProperty, true );
+    checkableSwitch->setChecked( false );
+    headerRow->addWidget( checkableSwitch );
+    ui->gridLayout_11->addLayout( headerRow, 0, 0, 1, 4 );
+
+    // 1. 默认 Card 风格（顶部外标题 + 完整闭合圆角卡片）
+    ui->groupBox->setTitle( tr( "Card（默认）" ) );
+    ui->groupBox->setCheckable( false );
+    fillSampleChecks( ui->groupBox, tr( "启用硬件加速" ), tr( "自动保存配置" ) );
+
+    // 2. HeaderCard 风格（带标题栏与分割线的完整圆角卡片）
+    ui->groupBox_2->setTitle( tr( "HeaderCard" ) );
+    ui->groupBox_2->setCheckable( false );
+    ui->groupBox_2->setProperty( GroupBoxStyleProperty, GroupBoxHeaderCard );
+    fillSampleChecks( ui->groupBox_2, tr( "显示状态提示" ), tr( "启用过渡动画" ) );
+
+    // 3. Outlined 风格（柔和改良版传统断线嵌标题边框）
+    auto* outlinedBox = new QGroupBox( tr( "Outlined" ), ui->widget_8 );
+    outlinedBox->setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Preferred );
+    outlinedBox->setProperty( GroupBoxStyleProperty, GroupBoxOutlined );
+    fillSampleChecks( outlinedBox, tr( "删除线" ), tr( "下划线" ) );
+    ui->gridLayout_11->addWidget( outlinedBox, 1, 2 );
+
+    // 4. Flat 风格（原生 setFlat(true)：无框水平细分隔线）
+    auto* flatBox = new QGroupBox( tr( "Flat" ), ui->widget_8 );
+    flatBox->setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Preferred );
+    flatBox->setFlat( true );
+    fillSampleChecks( flatBox, tr( "同步系统主题" ), tr( "随系统启动" ) );
+    ui->gridLayout_11->addWidget( flatBox, 1, 3 );
+
+    for ( int col = 0; col < 4; ++col )
+    {
+        ui->gridLayout_11->setColumnStretch( col, 1 );
+    }
+
+    const QList<QGroupBox*> groupBoxes = { ui->groupBox, ui->groupBox_2, outlinedBox, flatBox };
+    connect( checkableSwitch,
+             &QCheckBox::toggled,
+             ui->widget_8,
+             [ groupBoxes ]( bool checked )
+             {
+                 for ( QGroupBox* box : groupBoxes )
+                 {
+                     box->setCheckable( checked );
+                     if ( checked )
+                     {
+                         box->setChecked( true );
+                     }
+                 }
+             } );
 }
 
 //=============================================================================
@@ -3074,7 +3171,9 @@ void MainWindow::setupAccentColorWidget()
         QColor( "#881798" ),  // Purple
         QColor( "#0078D4" ),  // Blue
         QColor( "#00B7C3" ),  // Teal
-        QColor( "#107C10" )   // Green
+        QColor( "#107C10" ),   // Green
+        QColor(0,159,170),
+        QColor("#29F1FF")
     };
 
     QFont iconFont( "Segoe Fluent Icons" );
