@@ -84,9 +84,14 @@ static constexpr qreal inputUnderlineDefaultHeight = 1.0;  // 输入控件未获
 static constexpr qreal inputUnderlineFocusedHeight = 2;  // 输入控件获焦 / 下拉框展开时底部 Accent 线高度
 static constexpr int topLevelRoundingRadius   = 6;       // Radius for toplevel items like popups for round corners
 static int secondLevelRoundingRadius          = 4;       // Radius for second level items like hovered menu item round corners
-static constexpr int contentItemHMargin       = 4;       // margin between content items (e.g. text and icon)
-static constexpr int contentHMargin           = 2 * 3;   // margin between rounded border and content (= rounded border
-                                                         // margin * 3)
+static constexpr int contentItemHMargin        = 4;       // margin between content items (e.g. text and icon)
+static constexpr int contentHMargin            = 2 * 3;   // margin between rounded border and content (= rounded border
+                                                          // margin * 3)
+static constexpr int buttonBevelInset          = 2;       // 按钮外围阴影/焦点留白（可视高 32px -> 总高 36px）
+static constexpr int buttonHorizontalPadding   = 12;      // WinUI 3 ButtonPadding 11px + 1px 描边
+static constexpr int buttonVerticalPadding     = 13;      // WinUI 3 ButtonPadding 上 5 + 下 6 + 2px 上下描边
+static constexpr int pushButtonContentHMargin  = 10;      // SE_PushButtonContents(内缩 4px) 内的额外水平留白，合计 14px(= 2 + 12)
+static constexpr int pushButtonIconSpacing     = 8;       // WinUI 3 标准按钮图标与文字间距 8px
 static constexpr int pivotIndicatorPreferredWidth = 24;  // Pivot_Grow / Slide / Stretch: fixed bar length, centered
 
 static constexpr int menuItemVMargin = 3;  // vertical margin for menu items
@@ -5973,19 +5978,25 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
 #if QT_CONFIG( toolbutton )
             if ( const QStyleOptionToolButton* toolbutton = qstyleoption_cast<const QStyleOptionToolButton*>( option ) )
             {
-                QRect rect     = toolbutton->rect;
-                int shiftX     = 0;
-                int shiftY     = 0;
-                int leftMargin = 0;
-                if ( toolbutton->features & QStyleOptionToolButton::HasMenu )
-                {
-                    leftMargin = 4;
-                }
+                QRect rect = toolbutton->rect;
+                int shiftX = 0;
+                int shiftY = 0;
                 if ( toolbutton->state & ( State_Sunken | State_On ) )
                 {
                     shiftX = proxy()->pixelMetric( PM_ButtonShiftHorizontal, toolbutton, widget );
                     shiftY = proxy()->pixelMetric( PM_ButtonShiftVertical, toolbutton, widget );
                 }
+                const bool hasInlineMenuArrow =
+                    ( toolbutton->features & QStyleOptionToolButton::HasMenu )
+                    && ( ( toolbutton->features & ( QStyleOptionToolButton::MenuButtonPopup | QStyleOptionToolButton::PopupDelay ) )
+                         != QStyleOptionToolButton::MenuButtonPopup );
+                QRect contentRect = rect;
+                if ( hasInlineMenuArrow )
+                {
+                    const int mbi = proxy()->pixelMetric( PM_MenuButtonIndicator, option, widget );
+                    contentRect.adjust( 0, 0, -( mbi + 4 ), 0 );
+                }
+
                 const QChar glyph    = toolbutton->icon.isNull() ? buttonIconGlyph( widget ) : QChar();
                 const bool hasGlyph  = !glyph.isNull();
                 const QColor fgColor = buttonForegroundColor( option, widget );
@@ -6003,17 +6014,14 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
                     {
                         alignment |= Qt::TextHideMnemonic;
                     }
-                    rect.translate( shiftX, shiftY );
-                    if ( toolbutton->features & QStyleOptionToolButton::HasMenu )
-                    {
-                        const int mbi = pixelMetric( PM_MenuButtonIndicator, option, widget );
-                        rect.adjust( -mbi + 4, 0, 0, 0 );
-                    }
+                    QRect textRect = QStyle::visualRect( toolbutton->direction, rect, contentRect );
+                    textRect.translate( shiftX, shiftY );
 
                     painter->setFont( toolbutton->font );
-                    const QString text = toolButtonElideText( toolbutton, rect, alignment );
+                    const QString text = toolButtonElideText( toolbutton, textRect, alignment );
                     painter->setPen( fgColor );
-                    proxy()->drawItemText( painter, rect, alignment, toolbutton->palette, toolbutton->state & State_Enabled, text );
+                    proxy()->drawItemText(
+                        painter, textRect, alignment, toolbutton->palette, toolbutton->state & State_Enabled, text );
                 }
                 else
                 {
@@ -6073,75 +6081,87 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
                         }
                     };
 
-                    if ( effectiveStyle != Qt::ToolButtonIconOnly )
+                    if ( effectiveStyle != Qt::ToolButtonIconOnly && !toolbutton->text.isEmpty() )
                     {
                         painter->setFont( toolbutton->font );
-                        QRect pr = rect, tr = rect;
                         int alignment = Qt::TextShowMnemonic;
                         if ( !proxy()->styleHint( SH_UnderlineShortcut, toolbutton, widget ) )
                         {
                             alignment |= Qt::TextHideMnemonic;
                         }
+                        const int mnemonicFlags = alignment & ( Qt::TextShowMnemonic | Qt::TextHideMnemonic );
 
+                        QRect pr;
+                        QRect tr;
                         if ( effectiveStyle == Qt::ToolButtonTextUnderIcon )
                         {
-                            pr.setHeight( pmSize.height() + 4 );  // ### 4 is currently hardcoded
-                                                                  // in QToolButton::sizeHint()
-                            tr.adjust( 0, pr.height() - 1, 0, -1 );
-                            pr.translate( shiftX, shiftY );
+                            constexpr int vSpacing = 4;
+                            const int textHeight   = painter->fontMetrics().size( mnemonicFlags, toolbutton->text ).height();
+                            const int totalHeight  = pmSize.height() + vSpacing + textHeight;
+                            const int startY       = totalHeight <= contentRect.height()
+                                                         ? contentRect.top() + ( contentRect.height() - totalHeight ) / 2
+                                                         : contentRect.top();
 
-                            const int mbi = pixelMetric( PM_MenuButtonIndicator, option, widget );
-                            if ( toolbutton->features & QStyleOptionToolButton::HasMenu )
-                            {
-                                tr.translate( -mbi + 4, 0 );
-                            }
-
-                            if ( !hasArrow )
-                            {
-                                drawToolButtonIcon( pr );
-                            }
-                            else
-                            {
-                                drawArrow( proxy(), toolbutton, pr, painter, widget );
-                            }
+                            pr = QRect( contentRect.left(), startY, contentRect.width(), pmSize.height() );
+                            const int textTop = startY + pmSize.height() + vSpacing;
+                            tr = QRect( contentRect.left(),
+                                        textTop,
+                                        contentRect.width(),
+                                        qMax( 0, contentRect.bottom() - textTop + 1 ) );
                             alignment |= Qt::AlignCenter;
                         }
                         else
                         {
-                            pr.setWidth( pmSize.width() + 4 );  // ### 4 is currently hardcoded
-                                                                // in QToolButton::sizeHint()
-                            tr.adjust( pr.width() + 2, 0, 0, 0 );
-                            pr.translate( shiftX + leftMargin, shiftY );
-                            if ( !hasArrow )
-                            {
-                                drawToolButtonIcon( QStyle::visualRect( toolbutton->direction, rect, pr ) );
-                            }
-                            else
-                            {
-                                drawArrow( proxy(), toolbutton, pr, painter, widget );
-                            }
-                            alignment |= Qt::AlignLeft | Qt::AlignVCenter;
+                            // 按 WinUI 3 规范：图标与文字保持 8px 间距整体水平居中，非 autoRaise 与标准 Button 对齐 11px 可视留白。
+                            const int hPad       = ( toolbutton->state & State_AutoRaise ) ? 8 : 10;
+                            const QRect inner    = contentRect.marginsRemoved( QMargins( hPad, 0, hPad, 0 ) );
+                            const int textWidth  = painter->fontMetrics().size( mnemonicFlags, toolbutton->text ).width();
+                            const int totalWidth = pmSize.width() + pushButtonIconSpacing + textWidth;
+                            const QRect layoutRect =
+                                totalWidth <= inner.width() ? inner : contentRect.marginsRemoved( QMargins( 2, 0, 2, 0 ) );
+                            const int startX = totalWidth <= layoutRect.width()
+                                                   ? layoutRect.left() + ( layoutRect.width() - totalWidth ) / 2
+                                                   : layoutRect.left();
+
+                            pr                 = QRect( startX, layoutRect.top(), pmSize.width(), layoutRect.height() );
+                            const int textLeft = startX + pmSize.width() + pushButtonIconSpacing;
+                            tr                 = QRect( textLeft,
+                                        layoutRect.top(),
+                                        qMax( 0, layoutRect.right() - textLeft + 1 ),
+                                        layoutRect.height() );
+                            alignment |= Qt::AlignVCenter
+                                         | ( toolbutton->direction == Qt::RightToLeft ? Qt::AlignRight : Qt::AlignLeft );
                         }
-                        tr.translate( shiftX + leftMargin, shiftY );
-                        const QString text = toolButtonElideText( toolbutton, tr, alignment );
-                        painter->setPen( fgColor );
-                        proxy()->drawItemText( painter,
-                                               QStyle::visualRect( toolbutton->direction, rect, tr ),
-                                               alignment,
-                                               toolbutton->palette,
-                                               toolbutton->state & State_Enabled,
-                                               text );
-                    }
-                    else
-                    {
-                        rect.translate( shiftX, shiftY );
-                        if ( hasArrow )
+
+                        QRect vPr = QStyle::visualRect( toolbutton->direction, rect, pr );
+                        vPr.translate( shiftX, shiftY );
+                        if ( !hasArrow )
                         {
-                            drawArrow( proxy(), toolbutton, rect, painter, widget );
+                            drawToolButtonIcon( vPr );
                         }
                         else
                         {
-                            drawToolButtonIcon( rect );
+                            drawArrow( proxy(), toolbutton, vPr, painter, widget );
+                        }
+
+                        QRect vTr = QStyle::visualRect( toolbutton->direction, rect, tr );
+                        vTr.translate( shiftX, shiftY );
+                        const QString text = toolButtonElideText( toolbutton, vTr, alignment );
+                        painter->setPen( fgColor );
+                        proxy()->drawItemText(
+                            painter, vTr, alignment, toolbutton->palette, toolbutton->state & State_Enabled, text );
+                    }
+                    else
+                    {
+                        QRect iconRect = QStyle::visualRect( toolbutton->direction, rect, contentRect );
+                        iconRect.translate( shiftX, shiftY );
+                        if ( hasArrow )
+                        {
+                            drawArrow( proxy(), toolbutton, iconRect, painter, widget );
+                        }
+                        else
+                        {
+                            drawToolButtonIcon( iconRect );
                         }
                     }
                 }
@@ -6454,8 +6474,16 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
                 using namespace StyleOptionHelper;
                 const bool isEnabled = !isDisabled( option );
 
-                QRect textRect = btn->rect.marginsRemoved( QMargins( contentHMargin, 0, contentHMargin, 0 ) );
-                int tf         = Qt::AlignCenter | Qt::TextShowMnemonic;
+                QRect availRect = btn->rect;
+                if ( btn->features.testFlag( QStyleOptionButton::HasMenu ) )
+                {
+                    const int indSize = proxy()->pixelMetric( PM_MenuButtonIndicator, btn, widget );
+                    availRect.adjust( 0, 0, -indSize, 0 );
+                }
+                const QRect innerRect = availRect.marginsRemoved(
+                    QMargins( pushButtonContentHMargin, 0, pushButtonContentHMargin, 0 ) );
+
+                int tf = Qt::AlignCenter | Qt::TextShowMnemonic;
                 if ( !proxy()->styleHint( SH_UnderlineShortcut, btn, widget ) )
                 {
                     tf |= Qt::TextHideMnemonic;
@@ -6463,33 +6491,64 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
 
                 const QChar glyph    = btn->icon.isNull() ? buttonIconGlyph( widget ) : QChar();
                 const bool hasGlyph  = !glyph.isNull();
+                const bool hasIcon   = !btn->icon.isNull() || hasGlyph;
+                const bool hasText   = !btn->text.isEmpty();
                 const QColor fgColor = buttonForegroundColor( option, widget );
 
-                if ( !btn->icon.isNull() || hasGlyph )
+                QRect textRect = availRect;
+                int shiftX     = 0;
+                int shiftY     = 0;
+                if ( isChecked( btn ) || isPressed( btn ) )
                 {
-                    const QSize iconSize = hasGlyph ? buttonGlyphIconSize( option, widget, btn->iconSize ) : btn->iconSize;
-                    int iconSpacing      = 4;  // ### 4 is currently hardcoded in
-                                               // QPushButton::sizeHint()
+                    shiftX = proxy()->pixelMetric( PM_ButtonShiftHorizontal, option, widget );
+                    shiftY = proxy()->pixelMetric( PM_ButtonShiftVertical, option, widget );
+                }
 
-                    QRect iconRect  = QRect( textRect.x(), textRect.y(), iconSize.width(), textRect.height() );
+                if ( hasIcon )
+                {
+                    QSize iconSize = hasGlyph ? buttonGlyphIconSize( option, widget, btn->iconSize )
+                                              : btn->icon.actualSize( btn->iconSize );
+                    if ( iconSize.isEmpty() )
+                    {
+                        iconSize = btn->iconSize;
+                    }
+
+                    QRect iconRect;
+                    if ( !hasText )
+                    {
+                        iconRect = QRect( availRect.x() + ( availRect.width() - iconSize.width() ) / 2,
+                                          availRect.y(),
+                                          iconSize.width(),
+                                          availRect.height() );
+                    }
+                    else
+                    {
+                        // 按 WinUI 3 规范将图标与文字（间距 8px）整体水平居中；宽度被外部压窄时自动让出内边距避免提前裁切。
+                        const int mnemonicFlags = tf & ( Qt::TextShowMnemonic | Qt::TextHideMnemonic );
+                        const int textWidth     = painter->fontMetrics().size( mnemonicFlags, btn->text ).width();
+                        const int totalWidth    = iconSize.width() + pushButtonIconSpacing + textWidth;
+                        const QRect layoutRect  = totalWidth <= innerRect.width()
+                                                      ? innerRect
+                                                      : availRect.marginsRemoved( QMargins( 2, 0, 2, 0 ) );
+                        const int startX        = totalWidth <= layoutRect.width()
+                                                      ? layoutRect.left() + ( layoutRect.width() - totalWidth ) / 2
+                                                      : layoutRect.left();
+
+                        iconRect           = QRect( startX, layoutRect.y(), iconSize.width(), layoutRect.height() );
+                        const int textLeft = startX + iconSize.width() + pushButtonIconSpacing;
+                        textRect           = QRect( textLeft,
+                                          layoutRect.y(),
+                                          qMax( 0, layoutRect.right() - textLeft + 1 ),
+                                          layoutRect.height() );
+                        tf = ( tf & ~Qt::AlignHorizontal_Mask )
+                             | ( btn->direction == Qt::RightToLeft ? Qt::AlignRight : Qt::AlignLeft );
+                    }
+
                     QRect vIconRect = visualRect( btn->direction, btn->rect, iconRect );
-                    textRect.setLeft( textRect.left() + iconRect.width() + iconSpacing );
-
-                    if ( isChecked( btn ) || isPressed( btn ) )
-                    {
-                        vIconRect.translate( proxy()->pixelMetric( PM_ButtonShiftHorizontal, option, widget ),
-                                             proxy()->pixelMetric( PM_ButtonShiftVertical, option, widget ) );
-                    }
-
-                    bool onlyIcon = btn->text.isEmpty();
-                    if ( onlyIcon )
-                    {
-                        vIconRect.moveCenter( btn->rect.center() );
-                    }
+                    vIconRect.translate( shiftX, shiftY );
 
                     if ( !btn->icon.isNull() )
                     {
-                        // Center both icon and text
                         QIcon::Mode mode = isEnabled ? QIcon::Normal : QIcon::Disabled;
                         if ( mode == QIcon::Normal && btn->state & State_HasFocus )
                         {
@@ -6504,9 +6563,13 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
                     }
                 }
 
-                auto vTextRect = visualRect( btn->direction, btn->rect, textRect );
-                painter->setPen( fgColor );
-                proxy()->drawItemText( painter, vTextRect, tf, option->palette, isEnabled, btn->text );
+                if ( hasText )
+                {
+                    QRect vTextRect = visualRect( btn->direction, btn->rect, textRect );
+                    vTextRect.translate( shiftX, shiftY );
+                    painter->setPen( fgColor );
+                    proxy()->drawItemText( painter, vTextRect, tf, option->palette, isEnabled, btn->text );
+                }
             }
             break;
         case CE_PushButtonBevel :
@@ -6514,7 +6577,27 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
             {
                 using namespace StyleOptionHelper;
 
-                QRectF rect = btn->rect.marginsRemoved( QMargins( 2, 2, 2, 2 ) );
+                QRectF rect         = btn->rect.marginsRemoved( QMargins( 2, 2, 2, 2 ) );
+                QRect shadowRect    = option->rect;
+                qreal radius        = secondLevelRoundingRadius;
+                const QString shape = widget ? widget->property( ButtonShapeProperty ).toString() : QString();
+                if ( shape == QLatin1String( ButtonShapeCapsule ) )
+                {
+                    radius = rect.height() / 2.0;
+                }
+                else if ( shape == QLatin1String( ButtonShapeCircle ) )
+                {
+                    const qreal side = qMin( rect.width(), rect.height() );
+                    QRectF centeredRect( 0, 0, side, side );
+                    centeredRect.moveCenter( rect.center() );
+                    rect   = centeredRect;
+                    radius = side / 2.0;
+
+                    const int shadowSide = qMin( shadowRect.width(), shadowRect.height() );
+                    QRect centeredShadow( 0, 0, shadowSide, shadowSide );
+                    centeredShadow.moveCenter( shadowRect.center() );
+                    shadowRect = centeredShadow;
+                }
                 painter->setPen( Qt::NoPen );
 
                 bool checkable = false, checked = false;
@@ -6532,7 +6615,7 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
                 if ( btn->features.testFlag( QStyleOptionButton::Flat ) )
                 {
                     painter->setBrush( btn->palette.button() );
-                    painter->drawRoundedRect( rect, secondLevelRoundingRadius, secondLevelRoundingRadius );
+                    painter->drawRoundedRect( rect, radius, radius );
                     if ( flags & ( State_Sunken | State_On ) )
                     {
                         painter->setBrush( winUI3Color( subtlePressedColor ) );
@@ -6541,13 +6624,13 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
                     {
                         painter->setBrush( winUI3Color( subtleHighlightColor ) );
                     }
-                    painter->drawRoundedRect( rect, secondLevelRoundingRadius, secondLevelRoundingRadius );
+                    painter->drawRoundedRect( rect, radius, radius );
                 }
                 else
                 {
                     if ( isEnabled && !isPressedNow )
                     {
-                        drawEffectShadow( painter, option->rect, 2, secondLevelRoundingRadius );
+                        drawEffectShadow( painter, shadowRect, 2, qRound( radius ) );
                     }
 
                     QColor targetBgColor;
@@ -6569,15 +6652,16 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
                                                : targetBgColor;
 
                     painter->setBrush( bgColor );
-                    painter->drawRoundedRect( rect, secondLevelRoundingRadius, secondLevelRoundingRadius );
+                    painter->drawRoundedRect( rect, radius, radius );
 
                     rect.adjust( 0.5, 0.5, -0.5, -0.5 );
                     const bool defaultButton  = btn->features.testFlag( QStyleOptionButton::DefaultButton );
                     const bool useAccentStyle = accent || isCurrentChecked;
-                    const bool drawBottom     = isEnabled && !isPressedNow;
+                    const bool drawBottom     = shape != QLatin1String( ButtonShapeCircle ) && isEnabled && !isPressedNow;
                     if ( !useAccentStyle || ( isEnabled && !isPressedNow ) )
                     {
-                        drawControlBorder( painter, rect, secondLevelRoundingRadius, option, drawBottom, !useAccentStyle && defaultButton );
+                        const qreal borderRadius = qMin( radius, qMin( rect.width(), rect.height() ) / 2.0 );
+                        drawControlBorder( painter, rect, borderRadius, option, drawBottom, !useAccentStyle && defaultButton );
                     }
                 }
 
@@ -7672,30 +7756,74 @@ QSize FluentUI3Style::sizeFromContents( ContentsType type, const QStyleOption* o
             break;
         case CT_PushButton :
         {
-            contentSize = QProxyStyle::sizeFromContents( type, option, size, widget );
-            // we want our own horizontal spacing
-            const int oldMargin = proxy()->pixelMetric( PM_ButtonMargin, option, widget );
-            contentSize.rwidth() += 2 * contentHMargin - oldMargin;
-
-            if ( const auto* btn = qstyleoption_cast<const QStyleOptionButton*>( option ) )
+            const auto* btn = qstyleoption_cast<const QStyleOptionButton*>( option );
+            if ( !btn )
             {
-                const QChar glyph = buttonIconGlyph( widget );
-                if ( !glyph.isNull() && btn->icon.isNull() )
-                {
-                    const QSize glyphSize = buttonGlyphIconSize( option, widget, btn->iconSize );
-                    const int border      = proxy()->pixelMetric( PM_DefaultFrameWidth, option, widget );
-                    if ( btn->text.isEmpty() )
-                    {
-                        contentSize.setWidth( qMax( contentSize.width(), glyphSize.width() + 2 * contentHMargin + 2 * border ) );
-                    }
-                    else
-                    {
-                        constexpr int iconSpacing = 4;
-                        contentSize.rwidth() += glyphSize.width() + iconSpacing;
-                    }
-                    contentSize.setHeight( qMax( contentSize.height(), glyphSize.height() + 2 * border ) );
-                }
+                contentSize = QProxyStyle::sizeFromContents( type, option, size, widget );
+                break;
             }
+
+            constexpr int minSquareSize   = 36;  // 最小外框 36x36（可视 32x32）
+            constexpr int minTextWidth    = 80;  // 常规文字按钮最小宽 80（可视 76，使 OK/Cancel 等短按钮等宽）
+            constexpr int iconOnlyPadding = 20;  // 纯图标四边总留白（16px 图标 -> 36x36）
+            constexpr int hMargin         = 2 * ( buttonBevelInset + buttonHorizontalPadding );
+            constexpr int vMargin         = 2 * buttonBevelInset + buttonVerticalPadding;
+
+            const QChar glyph   = btn->icon.isNull() ? buttonIconGlyph( widget ) : QChar();
+            const bool hasGlyph = !glyph.isNull();
+            const bool hasIcon  = !btn->icon.isNull() || hasGlyph;
+            const bool hasText  = !btn->text.isEmpty();
+            const bool hasMenu  = btn->features.testFlag( QStyleOptionButton::HasMenu );
+
+            if ( hasIcon && !hasText )
+            {
+                // 1. 纯图标按钮：直接按图标尺寸计算，避免 QPushButton::sizeHint() 的 "XXXX" 占位宽度
+                QSize iconSize = hasGlyph ? buttonGlyphIconSize( option, widget, btn->iconSize )
+                                          : btn->icon.actualSize( btn->iconSize );
+                if ( iconSize.isEmpty() )
+                {
+                    iconSize = btn->iconSize;
+                }
+                const int menuW = hasMenu ? proxy()->pixelMetric( PM_MenuButtonIndicator, option, widget ) : 0;
+                contentSize     = QSize( iconSize.width() + iconOnlyPadding + menuW, iconSize.height() + iconOnlyPadding );
+            }
+            else
+            {
+                // 2. 文字 / 图文按钮：基于 Qt 传入的内容尺寸补齐 WinUI 3 图标间距与标准内边距
+                int w = size.width();
+                int h = size.height();
+                if ( hasText )
+                {
+                    if ( !btn->icon.isNull() )
+                    {
+                        w += pushButtonIconSpacing - 4;  // Qt 内部按 4px 计算图文间距，补齐至 8px
+                    }
+                    else if ( hasGlyph )
+                    {
+                        const QSize glyphSize = buttonGlyphIconSize( option, widget, btn->iconSize );
+                        w += glyphSize.width() + pushButtonIconSpacing;
+                        h = qMax( h, glyphSize.height() );
+                    }
+                    if ( hasMenu )
+                    {
+                        w += 4;  // 文字与右侧下拉箭头间留白
+                    }
+                }
+
+                w += hMargin;
+                h += vMargin;
+
+                const bool isFlat = btn->features.testFlag( QStyleOptionButton::Flat );
+                const bool isCircle =
+                    widget && widget->property( ButtonShapeProperty ).toString() == QLatin1String( ButtonShapeCircle );
+                if ( hasText && !isFlat && !isCircle )
+                {
+                    w = qMax( w, minTextWidth );
+                }
+                contentSize = QSize( w, h );
+            }
+
+            contentSize = contentSize.expandedTo( QSize( minSquareSize, minSquareSize ) );
             break;
         }
             // or ui setHeight
@@ -7704,56 +7832,68 @@ QSize FluentUI3Style::sizeFromContents( ContentsType type, const QStyleOption* o
             contentSize = QProxyStyle::sizeFromContents( type, option, size, widget );
             if ( auto optionTbtn = qstyleoption_cast<const QStyleOptionToolButton*>( option ) )
             {
-                const QChar glyph = buttonIconGlyph( widget );
+                const QChar glyph   = buttonIconGlyph( widget );
                 const bool hasGlyph = !glyph.isNull() && optionTbtn->icon.isNull();
                 const Qt::ToolButtonStyle effectiveStyle =
                     resolveToolButtonStyle( optionTbtn, widget, proxy(), hasGlyph );
-                if ( hasGlyph && effectiveStyle != Qt::ToolButtonTextOnly )
+                const bool autoRaise = optionTbtn->state & State_AutoRaise;
+                const int hPad       = autoRaise ? 8 : 10;
+                const int menuExtra  = ( optionTbtn->features & QStyleOptionToolButton::HasMenu )
+                                           ? proxy()->pixelMetric( PM_MenuButtonIndicator, option, widget ) + 4
+                                           : 0;
+
+                if ( effectiveStyle == Qt::ToolButtonIconOnly )
                 {
-                    const QSize glyphSize = buttonGlyphIconSize( option, widget, optionTbtn->iconSize );
-                    if ( effectiveStyle == Qt::ToolButtonIconOnly )
+                    QSize iconSize = hasGlyph ? buttonGlyphIconSize( option, widget, optionTbtn->iconSize )
+                                              : optionTbtn->icon.actualSize( optionTbtn->iconSize );
+                    if ( iconSize.isEmpty() )
                     {
-                        contentSize.setWidth( qMax( contentSize.width(), glyphSize.width() + 8 ) );
-                        contentSize.setHeight( qMax( contentSize.height(), glyphSize.height() + 8 ) );
+                        iconSize = optionTbtn->iconSize;
                     }
-                    else if ( effectiveStyle == Qt::ToolButtonTextUnderIcon )
+                    contentSize.setWidth( qMax( contentSize.width() + 4, iconSize.width() + 20 ) + menuExtra );
+                    contentSize.setHeight( qMax( contentSize.height() + 4, iconSize.height() + 20 ) );
+                }
+                else if ( effectiveStyle == Qt::ToolButtonTextUnderIcon )
+                {
+                    if ( hasGlyph )
                     {
+                        const QSize glyphSize = buttonGlyphIconSize( option, widget, optionTbtn->iconSize );
                         if ( !optionTbtn->text.isEmpty() )
                         {
                             contentSize.rheight() += glyphSize.height() + 4;
                         }
                         contentSize.setWidth( qMax( contentSize.width(), glyphSize.width() + 8 ) );
                     }
-                    else if ( effectiveStyle == Qt::ToolButtonTextBesideIcon )
+                    contentSize.rwidth() += menuExtra;
+                }
+                else if ( effectiveStyle == Qt::ToolButtonTextBesideIcon )
+                {
+                    QSize iconSize = hasGlyph ? buttonGlyphIconSize( option, widget, optionTbtn->iconSize )
+                                              : ( !optionTbtn->icon.isNull() ? optionTbtn->icon.actualSize( optionTbtn->iconSize )
+                                                                             : QSize() );
+                    if ( !optionTbtn->icon.isNull() && iconSize.isEmpty() )
                     {
-                        if ( !optionTbtn->text.isEmpty() )
-                        {
-                            contentSize.rwidth() += glyphSize.width() + 6;
-                        }
-                        contentSize.setHeight( qMax( contentSize.height(), glyphSize.height() + 8 ) );
+                        iconSize = optionTbtn->iconSize;
                     }
+                    const int textW = optionTbtn->text.isEmpty()
+                                          ? 0
+                                          : optionTbtn->fontMetrics.size( Qt::TextShowMnemonic, optionTbtn->text ).width();
+                    const int minW  = ( iconSize.isEmpty() ? 0 : iconSize.width() + ( textW > 0 ? pushButtonIconSpacing : 0 ) )
+                                     + textW + 2 * ( hPad + buttonBevelInset ) + menuExtra;
+                    contentSize.setWidth( qMax( contentSize.width() + menuExtra, minW ) );
+                    contentSize.setHeight( qMax( contentSize.height(), iconSize.height() + 8 ) );
+                }
+                else if ( effectiveStyle == Qt::ToolButtonTextOnly )
+                {
+                    const int textW = optionTbtn->text.isEmpty()
+                                          ? 0
+                                          : optionTbtn->fontMetrics.size( Qt::TextShowMnemonic, optionTbtn->text ).width();
+                    const int minW  = textW + 2 * ( hPad + buttonBevelInset ) + menuExtra;
+                    contentSize.setWidth( qMax( contentSize.width() + menuExtra, minW ) );
                 }
 
-                if ( effectiveStyle == Qt::ToolButtonIconOnly )
-                {
-                    contentSize += QSize( 4, 4 );
-                }
-                if ( optionTbtn->features & QStyleOptionToolButton::HasMenu && effectiveStyle == Qt::ToolButtonTextBesideIcon )
-                {
-                    const int mbi = proxy()->pixelMetric( PM_MenuButtonIndicator, option, widget );
-                    contentSize.rwidth() += mbi + 4;
-                }
-                else if ( optionTbtn->features & QStyleOptionToolButton::HasMenu
-                          && effectiveStyle == Qt::ToolButtonTextUnderIcon )
-                {
-                    const int mbi = proxy()->pixelMetric( PM_MenuButtonIndicator, option, widget );
-                    contentSize.rwidth() += mbi + 4;
-                }
-                else if ( optionTbtn->features & QStyleOptionToolButton::HasMenu && effectiveStyle == Qt::ToolButtonTextOnly )
-                {
-                    const int mbi = proxy()->pixelMetric( PM_MenuButtonIndicator, option, widget );
-                    contentSize.rwidth() += mbi + 4;
-                }
+                contentSize.setHeight( qMax( contentSize.height(), 36 ) );
+                contentSize.setWidth( qMax( contentSize.width(), 36 ) );
             }
             break;
         }
