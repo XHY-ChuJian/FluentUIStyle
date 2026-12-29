@@ -5,9 +5,13 @@
 #include "exaudiolevelmeter.h"
 #include "exborderbeam.h"
 #include "exborderbeambutton.h"
+#include "exdelaybutton.h"
 #include "exliquidgauge.h"
 #include "exmultiprogressring.h"
 #include "exmultiradialgauge.h"
+#include "exmultiselectcombobox.h"
+#include "expagination.h"
+#include "exprogressbutton.h"
 #include "exprogressring.h"
 #include "exradialgauge.h"
 #include "exrangeslider.h"
@@ -41,6 +45,38 @@ QWidget* createBorderBeam( QWidget* parent )
 QWidget* createBorderBeamButton( QWidget* parent )
 {
     return new ExBorderBeamButton( QStringLiteral( "按钮" ), parent );
+}
+
+QWidget* createDelayButton( QWidget* parent )
+{
+    auto* button = new ExDelayButton( QStringLiteral( "长按确认" ), parent );
+    button->setDelay( 1500 );
+    return button;
+}
+
+QWidget* createProgressButton( QWidget* parent )
+{
+    auto* button = new ExProgressButton( QStringLiteral( "提交" ), parent );
+    button->setProgress( 0.65 );
+    return button;
+}
+
+QWidget* createPagination( QWidget* parent )
+{
+    auto* pager = new ExPagination( parent );
+    pager->setTotal( 120 );
+    pager->setPageSize( 10 );
+    pager->setCurrentPage( 3 );
+    return pager;
+}
+
+QWidget* createMultiSelectComboBox( QWidget* parent )
+{
+    auto* combo = new ExMultiSelectComboBox( parent );
+    combo->setPlaceholderText( QStringLiteral( "请选择..." ) );
+    combo->addItems( { QStringLiteral( "选项一" ), QStringLiteral( "选项二" ), QStringLiteral( "选项三" ) } );
+    combo->setSelectedIndexes( { 0, 1 } );
+    return combo;
 }
 
 QWidget* createRangeSlider( QWidget* parent )
@@ -180,6 +216,10 @@ enum class DesignerIcon
 {
     BorderBeam,
     BorderBeamButton,
+    DelayButton,
+    ProgressButton,
+    Pagination,
+    MultiSelectComboBox,
     RangeSlider,
     ProgressRing,
     LiquidGauge,
@@ -236,6 +276,71 @@ QPixmap paintDesignerIcon( DesignerIcon kind, int size )
         painter.drawLine( QPointF( 7.0, 7.6 ), QPointF( 13.8, 7.6 ) );
         painter.setPen( roundPen( accentHot, 0.8 ) );
         painter.drawLine( QPointF( 8.6, 7.6 ), QPointF( 11.8, 7.6 ) );
+        break;
+    }
+    case DesignerIcon::DelayButton:
+    {
+        const QRectF btn( 3.6, 7.4, 16.8, 9.2 );
+        QPainterPath clip;
+        clip.addRoundedRect( btn.adjusted( 0.8, 0.8, -0.8, -0.8 ), 3.0, 3.0 );
+        painter.save();
+        painter.setClipPath( clip );
+        painter.setPen( Qt::NoPen );
+        QColor fill = warn;
+        fill.setAlpha( 140 );
+        painter.setBrush( fill );
+        painter.drawRect( QRectF( btn.left(), btn.top(), btn.width() * 0.62, btn.height() ) );
+        painter.restore();
+        painter.setBrush( Qt::NoBrush );
+        painter.setPen( roundPen( track, 1.6 ) );
+        painter.drawRoundedRect( btn, 3.4, 3.4 );
+        painter.setPen( roundPen( warn, 1.5 ) );
+        painter.drawLine( QPointF( btn.left() + btn.width() * 0.62, btn.top() + 1.4 ),
+                          QPointF( btn.left() + btn.width() * 0.62, btn.bottom() - 1.4 ) );
+        break;
+    }
+    case DesignerIcon::ProgressButton:
+    {
+        const QRectF btn( 3.6, 7.4, 16.8, 9.2 );
+        painter.setPen( roundPen( track, 1.6 ) );
+        painter.drawRoundedRect( btn, 3.4, 3.4 );
+        painter.setPen( roundPen( accent, 1.8 ) );
+        painter.drawArc( QRectF( 6.4, 9.6, 4.8, 4.8 ), 90 * 16, -240 * 16 );
+        painter.setPen( roundPen( accentHot, 1.6 ) );
+        painter.drawLine( QPointF( 13.2, 12.0 ), QPointF( 17.6, 12.0 ) );
+        painter.setPen( roundPen( accent, 1.6 ) );
+        painter.drawLine( QPointF( 5.4, 15.2 ), QPointF( 14.8, 15.2 ) );
+        break;
+    }
+    case DesignerIcon::Pagination:
+    {
+        painter.setPen( roundPen( track, 1.6 ) );
+        painter.drawLine( QPointF( 4.2, 12.0 ), QPointF( 6.2, 10.0 ) );
+        painter.drawLine( QPointF( 4.2, 12.0 ), QPointF( 6.2, 14.0 ) );
+        painter.drawLine( QPointF( 19.8, 12.0 ), QPointF( 17.8, 10.0 ) );
+        painter.drawLine( QPointF( 19.8, 12.0 ), QPointF( 17.8, 14.0 ) );
+        painter.setPen( Qt::NoPen );
+        painter.setBrush( track );
+        painter.drawRoundedRect( QRectF( 7.6, 9.5, 2.8, 5.0 ), 1.0, 1.0 );
+        painter.setBrush( accent );
+        painter.drawRoundedRect( QRectF( 10.8, 9.0, 3.4, 6.0 ), 1.2, 1.2 );
+        painter.setBrush( track );
+        painter.drawRoundedRect( QRectF( 14.6, 9.5, 2.8, 5.0 ), 1.0, 1.0 );
+        break;
+    }
+    case DesignerIcon::MultiSelectComboBox:
+    {
+        const QRectF box( 3.2, 7.2, 17.6, 9.6 );
+        painter.setPen( roundPen( track, 1.6 ) );
+        painter.drawRoundedRect( box, 2.8, 2.8 );
+        painter.setPen( Qt::NoPen );
+        painter.setBrush( accent );
+        painter.drawRoundedRect( QRectF( 5.2, 9.6, 4.8, 4.8 ), 1.6, 1.6 );
+        painter.setBrush( accentHot );
+        painter.drawRoundedRect( QRectF( 10.8, 9.6, 4.8, 4.8 ), 1.6, 1.6 );
+        painter.setPen( roundPen( track, 1.5 ) );
+        painter.drawLine( QPointF( 17.2, 11.2 ), QPointF( 18.4, 12.6 ) );
+        painter.drawLine( QPointF( 18.4, 12.6 ), QPointF( 19.6, 11.2 ) );
         break;
     }
     case DesignerIcon::RangeSlider:
@@ -352,8 +457,8 @@ QPixmap paintDesignerIcon( DesignerIcon kind, int size )
 
 QIcon designerIcon( DesignerIcon kind )
 {
-    static_assert( int( DesignerIcon::AudioLevelMeter ) + 1 == 10, "designerIcon cache size" );
-    static QIcon cache[ 10 ];
+    static_assert( int( DesignerIcon::AudioLevelMeter ) + 1 == 14, "designerIcon cache size" );
+    static QIcon cache[ 14 ];
     const int index = int( kind );
     if ( cache[ index ].isNull() )
     {
@@ -492,6 +597,20 @@ public:
             { "ExBorderBeamButton", "exBorderBeamButton", "exborderbeambutton.h", "渐变边框按钮",
               "  <property name=\"text\"><string>按钮</string></property>\n", 120, 40, false,
               DesignerIcon::BorderBeamButton, &createBorderBeamButton },
+            { "ExDelayButton", "exDelayButton", "exdelaybutton.h", "防误触延时确认按钮",
+              "  <property name=\"text\"><string>长按确认</string></property>\n"
+              "  <property name=\"delay\"><number>1500</number></property>\n",
+              128, 36, false, DesignerIcon::DelayButton, &createDelayButton },
+            { "ExProgressButton", "exProgressButton", "exprogressbutton.h", "加载与进度冷却按钮",
+              "  <property name=\"text\"><string>提交</string></property>\n", 128, 36, false,
+              DesignerIcon::ProgressButton, &createProgressButton },
+            { "ExPagination", "exPagination", "expagination.h", "桌面分页导航控件",
+              "  <property name=\"total\"><number>120</number></property>\n"
+              "  <property name=\"pageSize\"><number>10</number></property>\n",
+              320, 34, false, DesignerIcon::Pagination, &createPagination },
+            { "ExMultiSelectComboBox", "exMultiSelectComboBox", "exmultiselectcombobox.h", "多选标签下拉框",
+              "  <property name=\"placeholderText\"><string>请选择...</string></property>\n", 220, 34, false,
+              DesignerIcon::MultiSelectComboBox, &createMultiSelectComboBox },
             { "ExRangeSlider", "exRangeSlider", "exrangeslider.h", "双端范围滑块",
               "  <property name=\"lowerValue\"><number>30</number></property>\n"
               "  <property name=\"upperValue\"><number>70</number></property>\n",
