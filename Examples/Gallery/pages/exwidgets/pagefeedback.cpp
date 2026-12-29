@@ -111,8 +111,7 @@ PageFeedback::PageFeedback( QWidget* parent )
     layout->setSpacing( 12 );
 
     layout->addWidget( pageTitle( tr( "InfoBar 与 Expander" ), content ) );
-    auto* introduction = new QLabel(
-        tr( "InfoBar 用于页面内非阻塞通知；Expander 用于按需显示相关的次要内容。" ), content );
+    auto* introduction = new QLabel( tr( "页面通知条、窗口悬浮提示与折叠面板。" ), content );
     introduction->setWordWrap( true );
     layout->addWidget( introduction );
 
@@ -167,12 +166,6 @@ PageFeedback::PageFeedback( QWidget* parent )
     popupTitle->setFont( sectionFont );
     layout->addSpacing( 8 );
     layout->addWidget( popupTitle );
-
-    auto* popupDescription = new QLabel(
-        tr( "弹出通知相对主窗口定位；顶部的新通知向下追加，底部的新通知向上追加，空间不足时自动排队。" ),
-        content );
-    popupDescription->setWordWrap( true );
-    layout->addWidget( popupDescription );
 
     auto* positions = new QWidget( content );
     auto* positionLayout = new QGridLayout( positions );

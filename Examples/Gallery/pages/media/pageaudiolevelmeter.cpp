@@ -147,9 +147,7 @@ PageAudioLevelMeter::PageAudioLevelMeter( QWidget* parent )
     pageTitle->setFont( pageTitleFont );
     mainLayout->addWidget( pageTitle );
 
-    auto* description = new QLabel(
-        tr( "只读的实时音频电平表。接收每个声道的 dBFS 或线性幅度，支持单声道、立体声、峰值保持、衰减和超时归零。" ),
-        content );
+    auto* description = new QLabel( tr( "多声道实时音频电平表，支持峰值保持与衰减。" ), content );
     description->setWordWrap( true );
     mainLayout->addWidget( description );
 

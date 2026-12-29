@@ -53,9 +53,7 @@ PageRangeSlider::PageRangeSlider(QWidget *parent)
     }
     mainLay->addWidget(title);
 
-    auto *hint = new QLabel(
-        tr("WinUI3 风格双滑块范围选择控件。可调整刻度显示、刻度间隔与 tracking（拖动时是否实时更新数值）。"),
-        this);
+    auto *hint = new QLabel(tr("双滑块范围选择控件，支持刻度与数值气泡。"), this);
     hint->setWordWrap(true);
     mainLay->addWidget(hint);
 

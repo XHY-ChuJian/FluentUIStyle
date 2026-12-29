@@ -106,9 +106,7 @@ PageBorderBeam::PageBorderBeam( QWidget* parent )
     title->setFont( titleFont );
     mainLayout->addWidget( title );
 
-    auto* description = new QLabel(
-        tr( "沿圆角边框真实周长匀速移动的渐变光束。控件继承 QFrame，可直接通过 Qt 布局承载任意内容。" ),
-        content );
+    auto* description = new QLabel( tr( "沿圆角边框匀速巡游的渐变光束容器与按钮。" ), content );
     description->setWordWrap( true );
     mainLayout->addWidget( description );
 
@@ -123,14 +121,14 @@ PageBorderBeam::PageBorderBeam( QWidget* parent )
 
     auto* adaptiveBeam = makeBeamSample( examplesCard,
                                          tr( "主题自适应" ),
-                                         tr( "颜色留空时自动使用当前调色板强调色。" ) );
+                                         tr( "自动跟随当前强调色" ) );
     adaptiveBeam->setBeamLength( 72.0 );
     adaptiveBeam->setAnimationDuration( 5200 );
     samplesLayout->addWidget( adaptiveBeam, 1 );
 
     auto* doubleBeam = makeBeamSample( examplesCard,
                                        tr( "双色双光束" ),
-                                       tr( "多个光束由一个控件统一绘制并沿路径均匀分布。" ) );
+                                       tr( "双光束沿边框均匀移动" ) );
     doubleBeam->setStartColor( QColor( QStringLiteral( "#FFAA40" ) ) );
     doubleBeam->setEndColor( QColor( QStringLiteral( "#9C40FF" ) ) );
     doubleBeam->setBeamLength( 92.0 );

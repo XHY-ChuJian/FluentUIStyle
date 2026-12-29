@@ -40,7 +40,7 @@ PageNavigationHint::PageNavigationHint( QWidget* parent ) : QFrame( parent )
     };
 
     layout->addWidget( heading( QStringLiteral( "ExBreadcrumbBar" ) ) );
-    auto* breadcrumbHelp = new QLabel( tr( "点击路径返回上级；缩小宽度可查看溢出菜单。支持左右方向键、Home、End 和 Tab。" ), content );
+    auto* breadcrumbHelp = new QLabel( tr( "点击路径返回上级，缩窄可查看溢出菜单。" ), content );
     breadcrumbHelp->setWordWrap( true );
     layout->addWidget( breadcrumbHelp );
     auto* breadcrumb = new ExBreadcrumbBar( content );
@@ -75,7 +75,7 @@ PageNavigationHint::PageNavigationHint( QWidget* parent ) : QFrame( parent )
 
     layout->addSpacing( 16 );
     layout->addWidget( heading( QStringLiteral( "ExTeachingTip" ) ) );
-    auto* tipHelp = new QLabel( tr( "点击下面不同位置的按钮显示引导提示。空间不足时自动换边；提示不阻塞页面，切换页面会关闭。" ), content );
+    auto* tipHelp = new QLabel( tr( "点击下方按钮弹出引导提示。" ), content );
     tipHelp->setWordWrap( true );
     layout->addWidget( tipHelp );
     auto* options = new QHBoxLayout;
@@ -160,7 +160,7 @@ PageNavigationHint::PageNavigationHint( QWidget* parent ) : QFrame( parent )
     } );
     layout->addSpacing( 16 );
     layout->addWidget( heading( tr( "分步操作引导" ) ) );
-    auto* tourHelp = new QLabel( tr( "点击“开始引导”，依次了解下面三个控件的用途。提示中的“下一步”切换目标，最后一步点击“完成”；按 Esc 或点击叉号可随时退出。" ), content );
+    auto* tourHelp = new QLabel( tr( "点击下方按钮体验分步引导，按 Esc 可退出。" ), content );
     tourHelp->setWordWrap( true );
     layout->addWidget( tourHelp );
 

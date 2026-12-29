@@ -125,9 +125,7 @@ PageLiquidGauge::PageLiquidGauge( QWidget* parent )
     title->setFont( titleFont );
     mainLayout->addWidget( title );
 
-    auto* description = new QLabel(
-        tr( "参考 Ant Design Charts Liquid 的水波图控件，继承 QProgressBar，并提供圆形、矩形、水滴和三角形裁剪、双层水波与中心文本。" ),
-        content );
+    auto* description = new QLabel( tr( "支持多种裁剪形状与双层波浪的水波进度球。" ), content );
     description->setWordWrap( true );
     mainLayout->addWidget( description );
 

@@ -148,9 +148,7 @@ PageTimeline::PageTimeline( QWidget* parent )
     title->setFont( titleFont );
     mainLayout->addWidget( title );
 
-    auto* description = new QLabel(
-        tr( "用于展示事件与状态变化；支持水平/垂直、正序/倒序、单侧/交错布局和当前事件动画。" ),
-        content );
+    auto* description = new QLabel( tr( "展示事件与状态流转的垂直 / 水平时间轴。" ), content );
     description->setWordWrap( true );
     mainLayout->addWidget( description );
 
@@ -182,7 +180,7 @@ PageTimeline::PageTimeline( QWidget* parent )
                              tr( "物流单号生成后将自动更新。" ),
                              ExTimelineEvent::Pending );
     examplesGrid->addWidget( makeTimelineSample( tr( "订单流程" ),
-                                                  tr( "内容在右侧，完成、当前和等待状态使用不同节点。" ),
+                                                  tr( "单侧节点状态" ),
                                                   orderTimeline,
                                                   content ),
                              0,
@@ -207,7 +205,7 @@ PageTimeline::PageTimeline( QWidget* parent )
                                                     ExTimelineEvent::Current );
     updateCurrent->setTimeText( tr( "刚刚" ) );
     examplesGrid->addWidget( makeTimelineSample( tr( "更新记录" ),
-                                                  tr( "倒序显示，事件可以使用相对时间文本。" ),
+                                                  tr( "倒序 + 相对时间" ),
                                                   updateTimeline,
                                                   content ),
                              0,
@@ -233,7 +231,7 @@ PageTimeline::PageTimeline( QWidget* parent )
                               tr( "将在几秒后再次尝试。" ),
                               ExTimelineEvent::Current );
     examplesGrid->addWidget( makeTimelineSample( tr( "系统事件" ),
-                                                  tr( "交错布局适合同时展示状态、时间和较短的事件内容。" ),
+                                                  tr( "左右交错布局" ),
                                                   systemTimeline,
                                                   content ),
                              0,
@@ -253,7 +251,7 @@ PageTimeline::PageTimeline( QWidget* parent )
     auto* deliveryEvent = horizontalTimeline->addEvent( QDateTime(), tr( "交付" ), tr( "等待完成" ), ExTimelineEvent::Pending );
     deliveryEvent->setTimeText( tr( "10:00" ) );
     QWidget* horizontalSample = makeTimelineSample( tr( "水平时间轴" ),
-                                                     tr( "主线横向延伸，支持上方、下方和上下交错。" ),
+                                                     tr( "横向交错展示" ),
                                                      horizontalTimeline,
                                                      content );
     horizontalTimeline->setFixedHeight( 250 );

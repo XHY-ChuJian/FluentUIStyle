@@ -201,9 +201,7 @@ PageCarousel::PageCarousel( QWidget* parent )
     }
     mainLay->addWidget( title );
 
-    auto* hint = new QLabel( tr( "现代 Fluent 风格水平轮播图。支持高质量平滑缩放图片与任意 QWidget "
-                                 "混排，提供基于视口全局圆角裁剪的丝滑平移过渡、自动播放、首尾循环、指示胶囊点以及悬停淡入两侧切换按钮。" ),
-                             content );
+    auto* hint = new QLabel( tr( "支持图片与自定义控件的水平轮播图。" ), content );
     hint->setWordWrap( true );
     mainLay->addWidget( hint );
 

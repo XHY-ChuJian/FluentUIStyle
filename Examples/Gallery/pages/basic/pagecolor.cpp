@@ -62,7 +62,7 @@ PageColor::PageColor(QWidget *parent)
     mainLay->setContentsMargins(16, 16, 16, 16);
     mainLay->setSpacing(16);
 
-    auto *title = new QLabel(tr("ColorPicker（CommunityToolkit 风格）"), content);
+    auto *title = new QLabel(tr("ExColorPicker"), content);
     {
         QFont f = title->font();
         f.setPointSize(16);
@@ -71,10 +71,7 @@ PageColor::PageColor(QWidget *parent)
     }
     mainLay->addWidget(title);
 
-    auto *hint = new QLabel(
-        tr("布局对齐 WinUI3 ColorPicker：顶部色阶条、Spectrum / Palette / Sliders 三页 Tab，"
-           "Spectrum 为左侧 Value 滑条 + 右侧 Hue×Saturation 色域。"),
-        content);
+    auto *hint = new QLabel(tr("支持色域、色板与滑动条的颜色选择器。"), content);
     hint->setWordWrap(true);
     mainLay->addWidget(hint);
 

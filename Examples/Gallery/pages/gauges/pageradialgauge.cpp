@@ -475,9 +475,7 @@ PageRadialGauge::PageRadialGauge( QWidget* parent )
     title->setFont( titleFont );
     mainLayout->addWidget( title );
 
-    auto* description = new QLabel(
-        tr( "基于 QDial 的径向仪表盘，保留范围、数值和交互能力；同一控件可组合 Track、Progress、Ranges 刻度环、数字标签和不同指针样式。" ),
-        content );
+    auto* description = new QLabel( tr( "支持多刻度、多指针与同心环组合的径向仪表盘。" ), content );
     description->setWordWrap( true );
     mainLayout->addWidget( description );
 
@@ -593,12 +591,6 @@ PageRadialGauge::PageRadialGauge( QWidget* parent )
     echartsLayout->setContentsMargins( 16, 16, 16, 16 );
     echartsLayout->setSpacing( 12 );
     echartsLayout->addWidget( makeSectionTitle( tr( "ECharts 仪表盘配置" ), echartsCard ) );
-
-    auto* echartsDescription = new QLabel(
-        tr( "单值示例由 ExRadialGauge 的属性组合；多标题示例使用 ExMultiRadialGauge，共享刻度并绘制多条进度和指针。" ),
-        echartsCard );
-    echartsDescription->setWordWrap( true );
-    echartsLayout->addWidget( echartsDescription );
 
     auto* echartsGrid = new QGridLayout;
     echartsGrid->setHorizontalSpacing( 20 );
@@ -1082,9 +1074,7 @@ PageRadialGauge::PageRadialGauge( QWidget* parent )
     previewLayout->addWidget( propertyTabs, 1 );
     gaugePropertyLayout->addLayout( previewLayout );
 
-    auto* angleHint = new QLabel(
-        tr( "角度以正上方为 0°，顺时针为正；起止角度相同表示完整的 360°。" ),
-        propertiesCard );
+    auto* angleHint = new QLabel( tr( "正上方为 0°，顺时针为正。" ), propertiesCard );
     angleHint->setWordWrap( true );
     gaugePropertyLayout->addWidget( angleHint );
 
@@ -1717,11 +1707,6 @@ PageRadialGauge::PageRadialGauge( QWidget* parent )
 
     ringPreviewLayout->addWidget( ringEditorTabs, 1 );
     ringPropertyLayout->addLayout( ringPreviewLayout );
-    auto* ringHint = new QLabel(
-        tr( "每个数据项对应一条独立圆环；数值、名称和颜色均可单独设置，其余属性由控件统一管理。" ),
-        ringPropertyPage );
-    ringHint->setWordWrap( true );
-    ringPropertyLayout->addWidget( ringHint );
     ringPropertyLayout->addStretch();
 
     auto* multiGaugePreviewLayout = new QHBoxLayout;
@@ -2314,11 +2299,6 @@ PageRadialGauge::PageRadialGauge( QWidget* parent )
 
     multiGaugePreviewLayout->addWidget( multiGaugeEditorTabs, 1 );
     multiGaugePropertyLayout->addLayout( multiGaugePreviewLayout );
-    auto* multiGaugeHint = new QLabel(
-        tr( "共享范围、刻度、Track 和轴心；每个数据项分别配置名称、数值、颜色以及标题和详情位置。关闭重叠后，进度弧会改为同心排列。" ),
-        multiGaugePropertyPage );
-    multiGaugeHint->setWordWrap( true );
-    multiGaugePropertyLayout->addWidget( multiGaugeHint );
     multiGaugePropertyLayout->addStretch();
 
     mainLayout->addWidget( propertiesCard );

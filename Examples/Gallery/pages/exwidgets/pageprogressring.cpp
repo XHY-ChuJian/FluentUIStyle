@@ -112,9 +112,7 @@ PageProgressRing::PageProgressRing(QWidget *parent)
     title->setFont(titleFont);
     mainLayout->addWidget(title);
 
-    auto *description = new QLabel(
-        tr("ExProgressRing 继承 QProgressBar，复用范围、数值、格式和 Ring Style，并增加可独立设置的中央标题、数值样式与自定义中心控件。"),
-        content);
+    auto *description = new QLabel(tr("环形进度条，支持标题、数值与中心自定义控件。"), content);
     description->setWordWrap(true);
     mainLayout->addWidget(description);
 
