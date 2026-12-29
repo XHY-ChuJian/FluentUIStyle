@@ -5,6 +5,7 @@
 
 #include "mainwindow.h"
 
+#include "pageactionbuttons.h"
 #include "pageaudiolevelmeter.h"
 #include "pageborderbeam.h"
 #include "pagecarousel.h"
@@ -12,6 +13,7 @@
 #include "pagefeedback.h"
 #include "pageliquidgauge.h"
 #include "pagenavigationhint.h"
+#include "pagepaginationmultiselect.h"
 #include "pageprogressring.h"
 #include "pageradialgauge.h"
 #include "pagesystemresources.h"
@@ -2370,6 +2372,14 @@ void MainWindow::setupExWidgetsPages()
     borderBeamPage->setObjectName( QStringLiteral( "pageExBorderBeam" ) );
     ui->stackedWidget->addWidget( borderBeamPage );
 
+    auto* actionButtonsPage = new PageActionButtons( ui->stackedWidget );
+    actionButtonsPage->setObjectName( QStringLiteral( "pageExActionButtons" ) );
+    ui->stackedWidget->addWidget( actionButtonsPage );
+
+    auto* paginationMultiSelectPage = new PagePaginationMultiSelect( ui->stackedWidget );
+    paginationMultiSelectPage->setObjectName( QStringLiteral( "pageExPaginationMultiSelect" ) );
+    ui->stackedWidget->addWidget( paginationMultiSelectPage );
+
     auto* audioLevelMeterPage = new PageAudioLevelMeter( ui->stackedWidget );
     audioLevelMeterPage->setObjectName( QStringLiteral( "pageExAudioLevelMeter" ) );
     ui->stackedWidget->addWidget( audioLevelMeterPage );
@@ -2454,6 +2464,10 @@ void MainWindow::addExWidgetsNavigation()
     const int colorPickerPageIndex     = colorPickerPage ? ui->stackedWidget->indexOf( colorPickerPage ) : -1;
     QWidget* borderBeamPage            = ui->stackedWidget->findChild<QWidget*>( QStringLiteral( "pageExBorderBeam" ) );
     const int borderBeamPageIndex      = borderBeamPage ? ui->stackedWidget->indexOf( borderBeamPage ) : -1;
+    QWidget* actionButtonsPage         = ui->stackedWidget->findChild<QWidget*>( QStringLiteral( "pageExActionButtons" ) );
+    const int actionButtonsPageIndex   = actionButtonsPage ? ui->stackedWidget->indexOf( actionButtonsPage ) : -1;
+    QWidget* paginationMultiPage       = ui->stackedWidget->findChild<QWidget*>( QStringLiteral( "pageExPaginationMultiSelect" ) );
+    const int paginationMultiPageIndex = paginationMultiPage ? ui->stackedWidget->indexOf( paginationMultiPage ) : -1;
     QWidget* audioLevelMeterPage       = ui->stackedWidget->findChild<QWidget*>( QStringLiteral( "pageExAudioLevelMeter" ) );
     const int audioLevelMeterPageIndex = audioLevelMeterPage ? ui->stackedWidget->indexOf( audioLevelMeterPage ) : -1;
     QWidget* radialGaugePage           = ui->stackedWidget->findChild<QWidget*>( QStringLiteral( "pageExRadialGauge" ) );
@@ -2487,6 +2501,14 @@ void MainWindow::addExWidgetsNavigation()
     if ( borderBeamPageIndex >= 0 )
     {
         addExWidgetItem( tr( "边框光束" ), borderBeamPageIndex );
+    }
+    if ( actionButtonsPageIndex >= 0 )
+    {
+        addExWidgetItem( tr( "延时 / 进度按钮" ), actionButtonsPageIndex );
+    }
+    if ( paginationMultiPageIndex >= 0 )
+    {
+        addExWidgetItem( tr( "分页 / 多选框" ), paginationMultiPageIndex );
     }
     if ( audioLevelMeterPageIndex >= 0 )
     {
