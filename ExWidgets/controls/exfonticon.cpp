@@ -4,8 +4,10 @@
 #include <QColor>
 #include <QDebug>
 #include <QFontDatabase>
+#include <QGuiApplication>
 #include <QPainter>
 #include <QPalette>
+#include <QtMath>
 
 class ExFontIconPrivate
 {
@@ -128,11 +130,12 @@ QIcon ExFontIcon::getIcon( int unicode, int pixelSize, int fixedWidth, int fixed
     iconFont.setWeight( QFont::Normal );
     iconFont.setStyleStrategy( QFont::NoFontMerging );
 
-    QPixmap pix( fixedWidth, fixedHeight );
+    const qreal dpr = qApp ? qMax<qreal>( 1.0, qApp->devicePixelRatio() ) : 1.0;
+    QPixmap pix( qMax( 1, qRound( fixedWidth * dpr ) ), qMax( 1, qRound( fixedHeight * dpr ) ) );
+    pix.setDevicePixelRatio( dpr );
     pix.fill( Qt::transparent );
 
-    QPainter painter;
-    painter.begin( &pix );
+    QPainter painter( &pix );
     painter.setRenderHints( QPainter::Antialiasing | QPainter::TextAntialiasing | QPainter::SmoothPixmapTransform );
     painter.setFont( iconFont );
 
@@ -140,9 +143,7 @@ QIcon ExFontIcon::getIcon( int unicode, int pixelSize, int fixedWidth, int fixed
                           ? iconColor
                           : ( qApp ? qApp->palette().color( QPalette::Active, QPalette::WindowText ) : QColor( Qt::black ) );
     painter.setPen( penColor );
-    painter.drawText( pix.rect(), Qt::AlignCenter, QChar( static_cast<ushort>( unicode ) ) );
-    painter.end();
-
+    painter.drawText( QRect( 0, 0, fixedWidth, fixedHeight ), Qt::AlignCenter, QChar( static_cast<ushort>( unicode ) ) );
     return QIcon( pix );
 }
 

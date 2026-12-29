@@ -29,3 +29,10 @@ public:
     void Setter( Type value ); \
     Q_SIGNAL void Signal( Type value );
 
+// d 指针只读带通知信号版本：声明只读属性、访问器和改变信号，不生成私有存储。
+// getter 在源文件中实现并转发到私有类，适合由内部状态机驱动的只读属性。
+#define EXWIDGETS_DECLARE_READONLY_PROPERTY_D_NOTIFY( Type, Property, Getter, Signal ) \
+    Q_PROPERTY( Type Property READ Getter NOTIFY Signal ) \
+    [[nodiscard]] Type Getter() const; \
+    Q_SIGNAL void Signal( Type value );
+
