@@ -11,10 +11,12 @@
 #include <QDial>
 #include <QDialogButtonBox>
 #include <QDockWidget>
+#include <QDynamicPropertyChangeEvent>
 #include <QFontMetrics>
 #include <QFrame>
 #include <QGraphicsDropShadowEffect>
 #include <QGraphicsView>
+#include <QGroupBox>
 #include <QHash>
 #include <QHeaderView>
 #include <QHoverEvent>
@@ -78,21 +80,21 @@
 #    include "palettemanager.h"
 #endif
 
-static constexpr int selectionIndicatorWidth     = 2;
-static constexpr int selectionIndicatorRadius    = 2;
-static constexpr qreal inputUnderlineDefaultHeight = 1.0;  // 输入控件未获焦时底部默认深灰线高度
-static constexpr qreal inputUnderlineFocusedHeight = 2;  // 输入控件获焦 / 下拉框展开时底部 Accent 线高度
-static constexpr int topLevelRoundingRadius   = 6;       // Radius for toplevel items like popups for round corners
-static int secondLevelRoundingRadius          = 4;       // Radius for second level items like hovered menu item round corners
-static constexpr int contentItemHMargin        = 4;       // margin between content items (e.g. text and icon)
-static constexpr int contentHMargin            = 2 * 3;   // margin between rounded border and content (= rounded border
-                                                          // margin * 3)
-static constexpr int buttonBevelInset          = 2;       // 按钮外围阴影/焦点留白（可视高 32px -> 总高 36px）
-static constexpr int buttonHorizontalPadding   = 12;      // WinUI 3 ButtonPadding 11px + 1px 描边
-static constexpr int buttonVerticalPadding     = 13;      // WinUI 3 ButtonPadding 上 5 + 下 6 + 2px 上下描边
-static constexpr int pushButtonContentHMargin  = 10;      // SE_PushButtonContents(内缩 4px) 内的额外水平留白，合计 14px(= 2 + 12)
-static constexpr int pushButtonIconSpacing     = 8;       // WinUI 3 标准按钮图标与文字间距 8px
-static constexpr int pivotIndicatorPreferredWidth = 24;  // Pivot_Grow / Slide / Stretch: fixed bar length, centered
+static constexpr int selectionIndicatorWidth       = 2;
+static constexpr int selectionIndicatorRadius      = 2;
+static constexpr qreal inputUnderlineDefaultHeight = 1.0;    // 输入控件未获焦时底部默认深灰线高度
+static constexpr qreal inputUnderlineFocusedHeight = 2;      // 输入控件获焦 / 下拉框展开时底部 Accent 线高度
+static constexpr int topLevelRoundingRadius        = 6;      // Radius for toplevel items like popups for round corners
+static int secondLevelRoundingRadius               = 4;      // Radius for second level items like hovered menu item round corners
+static constexpr int contentItemHMargin            = 4;      // margin between content items (e.g. text and icon)
+static constexpr int contentHMargin                = 2 * 3;  // margin between rounded border and content (= rounded border
+                                                             // margin * 3)
+static constexpr int buttonBevelInset             = 2;       // 按钮外围阴影/焦点留白（可视高 32px -> 总高 36px）
+static constexpr int buttonHorizontalPadding      = 12;      // WinUI 3 ButtonPadding 11px + 1px 描边
+static constexpr int buttonVerticalPadding        = 13;      // WinUI 3 ButtonPadding 上 5 + 下 6 + 2px 上下描边
+static constexpr int pushButtonContentHMargin     = 10;      // SE_PushButtonContents(内缩 4px) 内的额外水平留白，合计 14px(= 2 + 12)
+static constexpr int pushButtonIconSpacing        = 8;       // WinUI 3 标准按钮图标与文字间距 8px
+static constexpr int pivotIndicatorPreferredWidth = 24;      // Pivot_Grow / Slide / Stretch: fixed bar length, centered
 
 static constexpr int menuItemVMargin = 3;  // vertical margin for menu items
 static constexpr int menuItemHMargin = 3;  // horizontal margin for menu items
@@ -979,6 +981,25 @@ static Qt::ToolButtonStyle resolveToolButtonStyle( const QStyleOptionToolButton*
 
 #endif  // QT_CONFIG(toolbutton)
 
+#if QT_CONFIG( groupbox )
+static GroupBoxStyle resolveGroupBoxStyle( const QWidget* widget )
+{
+    if ( widget )
+    {
+        const QVariant prop = widget->property( GroupBoxStyleProperty );
+        if ( prop.isValid() )
+        {
+            const int value = prop.toInt();
+            if ( value >= GroupBoxCard && value <= GroupBoxOutlined )
+            {
+                return static_cast<GroupBoxStyle>( value );
+            }
+        }
+    }
+    return GroupBoxCard;
+}
+#endif  // QT_CONFIG(groupbox)
+
 QColor blend( const QColor& fg, const QColor& bg, double alpha );
 
 //------------------单动画-------------------------------//
@@ -1038,24 +1059,20 @@ static QColor blendPremultiplied( const QColor& target, const QColor& from, qrea
 }
 
 /// 按钮背景色过渡动画（首次/跨主题/按下与禁用即时生效；Checked 切换 250ms、常规 Hover/松手 83ms）
-static QColor animateButtonBgColor( QObject* styleObject,
-                                    const QColor& target,
-                                    int themeIndex,
-                                    bool immediate,
-                                    bool checkedState )
+static QColor animateButtonBgColor( QObject* styleObject, const QColor& target, int themeIndex, bool immediate, bool checkedState )
 {
     if ( !styleObject )
     {
         return target;
     }
 
-    auto* anim               = qobject_cast<QNumberStyleAnimation*>( getAnimation( styleObject ) );
-    const bool animRunning   = anim && anim->state() == QAbstractAnimation::Running;
-    const QColor lastFrom    = styleObject->property( "_q_btn_from_color" ).value<QColor>();
-    const QColor lastTarget  = styleObject->property( "_q_btn_target_color" ).value<QColor>();
-    const QVariant themeVar  = styleObject->property( "_q_btn_theme" );
+    auto* anim                = qobject_cast<QNumberStyleAnimation*>( getAnimation( styleObject ) );
+    const bool animRunning    = anim && anim->state() == QAbstractAnimation::Running;
+    const QColor lastFrom     = styleObject->property( "_q_btn_from_color" ).value<QColor>();
+    const QColor lastTarget   = styleObject->property( "_q_btn_target_color" ).value<QColor>();
+    const QVariant themeVar   = styleObject->property( "_q_btn_theme" );
     const QVariant checkedVar = styleObject->property( "_q_btn_checked" );
-    const bool resetCache    = !lastTarget.isValid() || !themeVar.isValid() || themeVar.toInt() != themeIndex || immediate;
+    const bool resetCache     = !lastTarget.isValid() || !themeVar.isValid() || themeVar.toInt() != themeIndex || immediate;
 
     if ( resetCache )
     {
@@ -1070,8 +1087,8 @@ static QColor animateButtonBgColor( QObject* styleObject,
     const bool checkedChanged = checkedVar.isValid() && ( checkedVar.toBool() != checkedState );
     if ( lastTarget != target )
     {
-        const QColor current =
-            ( animRunning && lastFrom.isValid() ) ? blendPremultiplied( lastTarget, lastFrom, anim->currentValue() ) : lastTarget;
+        const QColor current = ( animRunning && lastFrom.isValid() ) ? blendPremultiplied( lastTarget, lastFrom, anim->currentValue() )
+                                                                     : lastTarget;
         styleObject->setProperty( "_q_btn_checked", checkedState );
         styleObject->setProperty( "_q_btn_from_color", current );
         styleObject->setProperty( "_q_btn_target_color", target );
@@ -1988,14 +2005,12 @@ void FluentUI3Style::drawComplexControl( ComplexControl control,
                             QColor btnFill;
                             if ( highContrastTheme )
                             {
-                                btnFill = isBtnPressed ? sb->palette.highlight().color().darker( 115 )
-                                                       : sb->palette.highlight().color();
+                                btnFill = isBtnPressed ? sb->palette.highlight().color().darker( 115 ) : sb->palette.highlight().color();
                             }
                             else if ( isBtnPressed )
                             {
                                 // 浅色主题按下加深底色，深色主题按下回落变暗，与 Hover 形成清晰反差
-                                btnFill = ( colorSchemeIndex == 0 ) ? QColor( 0, 0, 0, 30 )
-                                                                    : winUI3Color( subtlePressedColor );
+                                btnFill = ( colorSchemeIndex == 0 ) ? QColor( 0, 0, 0, 30 ) : winUI3Color( subtlePressedColor );
                             }
                             else
                             {
@@ -2666,6 +2681,128 @@ void FluentUI3Style::drawComplexControl( ComplexControl control,
             }
             break;
 #endif  // QT_CONFIG(toolbutton)
+#if QT_CONFIG( groupbox )
+        case CC_GroupBox :
+            if ( const auto* groupBox = qstyleoption_cast<const QStyleOptionGroupBox*>( option ) )
+            {
+                const bool isFlat           = ( groupBox->features & QStyleOptionFrame::Flat ) != 0;
+                const GroupBoxStyle gbStyle = resolveGroupBoxStyle( widget );
+                const bool hasCheckBox      = ( groupBox->subControls & SC_GroupBoxCheckBox ) != 0;
+                const bool hasText          = !groupBox->text.isEmpty();
+                const bool hasHeader        = hasText || hasCheckBox;
+                const QRect textRect        = proxy()->subControlRect( CC_GroupBox, groupBox, SC_GroupBoxLabel, widget );
+                const QRect checkBoxRect    = proxy()->subControlRect( CC_GroupBox, groupBox, SC_GroupBoxCheckBox, widget );
+                const QRect headerRect      = ( hasCheckBox && hasText ) ? checkBoxRect.united( textRect )
+                                                                         : ( hasCheckBox ? checkBoxRect : textRect );
+
+                // 1. 绘制框架（全部基于标准 subControlRect 与 PE_FrameGroupBox）
+                if ( groupBox->subControls & SC_GroupBoxFrame )
+                {
+                    QStyleOptionFrame frame;
+                    frame.QStyleOption::operator=( *groupBox );
+                    frame.features     = groupBox->features;
+                    frame.lineWidth    = groupBox->lineWidth;
+                    frame.midLineWidth = groupBox->midLineWidth;
+                    frame.rect         = proxy()->subControlRect( CC_GroupBox, groupBox, SC_GroupBoxFrame, widget );
+
+                    painter->save();
+                    if ( isFlat )
+                    {
+                        // flat 模式：在标题中线高度绘制水平细分隔线，避让标题与复选框
+                        const QColor lineCol = highContrastTheme ? groupBox->palette.buttonText().color()
+                                                                 : winUI3Color( dividerStrokeDefault );
+                        painter->setPen( QPen( lineCol, 1.0 ) );
+                        const qreal lineY = hasHeader ? ( headerRect.center().y() + 0.5 ) : ( groupBox->rect.top() + 0.5 );
+                        if ( hasHeader )
+                        {
+                            constexpr int gap = 10;
+                            if ( headerRect.left() - gap > groupBox->rect.left() )
+                            {
+                                painter->drawLine( QPointF( groupBox->rect.left(), lineY ), QPointF( headerRect.left() - gap, lineY ) );
+                            }
+                            if ( headerRect.right() + gap < groupBox->rect.right() )
+                            {
+                                painter->drawLine( QPointF( headerRect.right() + gap, lineY ), QPointF( groupBox->rect.right(), lineY ) );
+                            }
+                        }
+                        else
+                        {
+                            painter->drawLine( QPointF( groupBox->rect.left(), lineY ), QPointF( groupBox->rect.right(), lineY ) );
+                        }
+                    }
+                    else if ( gbStyle == GroupBoxOutlined )
+                    {
+                        // 传统断线框：裁剪掉标题区域（左右各留 6px 呼吸间距）后交由 PE_FrameGroupBox 绘制
+                        if ( hasHeader )
+                        {
+                            QRegion region( groupBox->rect );
+                            region -= headerRect.adjusted( -6, -2, 6, 2 );
+                            painter->setClipRegion( region );
+                        }
+                        proxy()->drawPrimitive( PE_FrameGroupBox, &frame, painter, widget );
+                    }
+                    else
+                    {
+                        // GroupBoxCard / GroupBoxHeaderCard：先由 PE_FrameGroupBox 绘制完整圆角卡片
+                        proxy()->drawPrimitive( PE_FrameGroupBox, &frame, painter, widget );
+
+                        // GroupBoxHeaderCard 额外在标题栏下方补一条水平分割线
+                        if ( gbStyle == GroupBoxHeaderCard && hasHeader && frame.rect.isValid() )
+                        {
+                            const int indH       = hasCheckBox ? proxy()->pixelMetric( PM_IndicatorHeight, groupBox, widget ) : 0;
+                            const int headerBarH = qMax( groupBox->fontMetrics.height(), indH ) + 16;
+                            const qreal divY     = frame.rect.top() + headerBarH - 0.5;
+                            painter->setPen( QPen(
+                                highContrastTheme ? groupBox->palette.buttonText().color() : winUI3Color( dividerStrokeDefault ), 1.0 ) );
+                            painter->drawLine( QPointF( frame.rect.left() + 1.0, divY ), QPointF( frame.rect.right() - 1.0, divY ) );
+                        }
+                    }
+                    painter->restore();
+                }
+
+                // 2. 绘制标题（不干预字体）
+                if ( ( groupBox->subControls & SC_GroupBoxLabel ) && hasText )
+                {
+                    const bool isEnabled = ( groupBox->state & State_Enabled ) != 0;
+                    QColor textColor     = isEnabled ? groupBox->textColor : winUI3Color( textDisabled );
+                    if ( textColor.isValid() )
+                    {
+                        painter->setPen( textColor );
+                    }
+
+                    int alignment = int( groupBox->textAlignment ) | Qt::TextShowMnemonic | Qt::AlignHCenter;
+                    if ( !proxy()->styleHint( SH_UnderlineShortcut, groupBox, widget ) )
+                    {
+                        alignment |= Qt::TextHideMnemonic;
+                    }
+                    proxy()->drawItemText( painter,
+                                           textRect,
+                                           alignment,
+                                           groupBox->palette,
+                                           isEnabled,
+                                           groupBox->text,
+                                           textColor.isValid() ? QPalette::NoRole : QPalette::WindowText );
+
+                    if ( groupBox->state & State_HasFocus )
+                    {
+                        QStyleOptionFocusRect fropt;
+                        fropt.QStyleOption::operator=( *groupBox );
+                        fropt.rect = textRect;
+                        proxy()->drawPrimitive( PE_FrameFocusRect, &fropt, painter, widget );
+                    }
+                }
+
+                // 3. 绘制复选框
+                if ( hasCheckBox )
+                {
+                    QStyleOptionButton box;
+                    box.QStyleOption::operator=( *groupBox );
+                    box.rect = checkBoxRect;
+                    proxy()->drawPrimitive( PE_IndicatorCheckBox, &box, painter, widget );
+                }
+            }
+            break;
+#endif  // QT_CONFIG(groupbox)
         case CC_Dial :
         {
             int dialStyle = widget ? widget->property( DialStyleProperty ).toInt() : 0;
@@ -2925,21 +3062,35 @@ void FluentUI3Style::drawPrimitive( PrimitiveElement element, const QStyleOption
         case PE_FrameGroupBox :
             if ( const QStyleOptionFrame* frame = qstyleoption_cast<const QStyleOptionFrame*>( option ) )
             {
-                const auto pen = highContrastTheme ? frame->palette.buttonText().color() : winUI3Color( frameColorStrong );
+                const bool isDark           = ( colorSchemeIndex == 1 );
+                const GroupBoxStyle gbStyle = resolveGroupBoxStyle( widget );
+                const qreal radius =  ( widget && widget->property( NoRoundedCorners ).toBool() ) ? 0.0 : static_cast<qreal>( 4 );
+                painter->save();
+                painter->setRenderHint( QPainter::Antialiasing, true );
                 if ( frame->features & QStyleOptionFrame::Flat )
                 {
+                    const QColor lineCol = highContrastTheme ? frame->palette.buttonText().color() : winUI3Color( dividerStrokeDefault );
                     painter->setBrush( Qt::NoBrush );
-                    painter->setPen( pen );
+                    painter->setPen( QPen( lineCol, 1.0 ) );
                     const QRect& fr = frame->rect;
-                    QPoint p1( fr.x(), fr.y() + 1 );
-                    QPoint p2( fr.x() + fr.width(), p1.y() );
-                    painter->drawLine( p1, p2 );
+                    painter->drawLine( QPointF( fr.left(), fr.top() + 0.5 ), QPointF( fr.right(), fr.top() + 0.5 ) );
                 }
                 else
                 {
-                    const auto frameRect = QRectF( frame->rect ).marginsRemoved( QMarginsF( 1.5, 1.5, 1.5, 1.5 ) );
-                    drawRoundedRect( painter, frameRect, pen, Qt::NoBrush );
+                    const QRectF frameRect = QRectF( frame->rect ).adjusted( 0.5, 0.5, -0.5, -0.5 );
+                    if ( frameRect.width() > 0 && frameRect.height() > 0 )
+                    {
+                        const QColor stroke = highContrastTheme ? frame->palette.buttonText().color()
+                                : ( gbStyle == GroupBoxOutlined
+                                        ? ( isDark ? QColor( 0xFF, 0xFF, 0xFF, 38 ) : QColor( 0x00, 0x00, 0x00, 36 ) )
+                                        : ( isDark ? winUI3Color( dividerStrokeDefault ) : winUI3Color( cardStrokeColorBalanced ) ) );
+                        const QBrush fill = ( gbStyle == GroupBoxOutlined ) ? QBrush( Qt::NoBrush ) : frame->palette.base();
+                        painter->setPen( QPen( stroke, 1.0 ) );
+                        painter->setBrush( fill );
+                        painter->drawRoundedRect( frameRect, radius, radius );
+                    }
                 }
+                painter->restore();
             }
             break;
         case PE_IndicatorHeaderArrow :
@@ -3163,7 +3314,8 @@ void FluentUI3Style::drawPrimitive( PrimitiveElement element, const QStyleOption
             {
                 const QRectF borderRect  = rect.adjusted( 0.5, 0.5, -0.5, -0.5 );
                 const qreal borderRadius = qMin( radius, qMin( borderRect.width(), borderRect.height() ) / 2.0 );
-                drawControlBorder( painter, borderRect, borderRadius, option, shape != ButtonShapeCircle && isEnabled && !isPressedNow, false );
+                drawControlBorder(
+                    painter, borderRect, borderRadius, option, shape != ButtonShapeCircle && isEnabled && !isPressedNow, false );
             }
         }
         break;
@@ -3629,8 +3781,7 @@ void FluentUI3Style::drawPrimitive( PrimitiveElement element, const QStyleOption
             }
 
             const bool isHorizontal = option->state & State_Horizontal;
-            const QColor dotColor   = highContrastTheme ? option->palette.color( QPalette::WindowText )
-                                                        : winUI3Color( textSecondary );
+            const QColor dotColor   = highContrastTheme ? option->palette.color( QPalette::WindowText ) : winUI3Color( textSecondary );
 
             constexpr qreal kDotRadius = 1.0;
             constexpr qreal kDotStep   = 4.0;
@@ -3644,9 +3795,7 @@ void FluentUI3Style::drawPrimitive( PrimitiveElement element, const QStyleOption
             for ( int i = 0; i < dotCount; ++i )
             {
                 const qreal offset = -totalSpan / 2.0 + i * kDotStep;
-                const QPointF pos  = isHorizontal
-                                         ? QPointF( center.x(), center.y() + offset )
-                                         : QPointF( center.x() + offset, center.y() );
+                const QPointF pos  = isHorizontal ? QPointF( center.x(), center.y() + offset ) : QPointF( center.x() + offset, center.y() );
                 painter->drawEllipse( pos, kDotRadius, kDotRadius );
             }
             return;
@@ -4149,14 +4298,83 @@ QRect FluentUI3Style::subControlRect( ComplexControl control,
 #if QT_CONFIG( groupbox )
         case CC_GroupBox :
         {
-            ret = QProxyStyle::subControlRect( control, option, subControl, widget );
-            switch ( subControl )
+            ret                  = QProxyStyle::subControlRect( control, option, subControl, widget );
+            const auto* groupBox = qstyleoption_cast<const QStyleOptionGroupBox*>( option );
+            if ( !groupBox )
             {
-                case SC_GroupBoxCheckBox :
+                break;
+            }
+
+            const bool isFlat           = ( groupBox->features & QStyleOptionFrame::Flat ) != 0;
+            const GroupBoxStyle gbStyle = resolveGroupBoxStyle( widget );
+            const bool hasCheckBox      = ( groupBox->subControls & SC_GroupBoxCheckBox ) != 0;
+            const bool hasHeader        = !groupBox->text.isEmpty() || hasCheckBox;
+
+            if ( !isFlat && gbStyle == GroupBoxCard )
+            {
+                // QCommonStyle 已按 SH_GroupBox_TextLabelVerticalAlignment(AlignTop) 将框放在标题下方，
+                // 仅微调外标题左对齐缩进与标题-卡片间 4px 呼吸间距。
+                if ( hasHeader && ( subControl == SC_GroupBoxFrame || subControl == SC_GroupBoxContents ) )
+                {
+                    ret.adjust( 0, 4, 0, 0 );
+                }
+                else if ( subControl == SC_GroupBoxLabel || subControl == SC_GroupBoxCheckBox )
+                {
+                    const Qt::Alignment hAlign = groupBox->textAlignment & Qt::AlignHorizontal_Mask;
+                    if ( hAlign == Qt::AlignRight )
+                    {
+                        ret.translate( 6, 0 );
+                    }
+                    else if ( hAlign != Qt::AlignHCenter )
+                    {
+                        ret.translate( -6, 0 );
+                    }
+                }
+            }
+            else if ( !isFlat && gbStyle == GroupBoxHeaderCard )
+            {
+                constexpr int padV   = 8;
+                const int indH       = hasCheckBox ? proxy()->pixelMetric( PM_IndicatorHeight, groupBox, widget ) : 0;
+                const int headerBarH = hasHeader ? ( qMax( groupBox->fontMetrics.height(), indH ) + padV * 2 ) : 0;
+                switch ( subControl )
+                {
+                    case SC_GroupBoxFrame :
+                        ret = groupBox->rect;
+                        break;
+                    case SC_GroupBoxContents :
+                        ret = groupBox->rect.adjusted( 4, headerBarH + 4, -4, -4 );
+                        break;
+                    case SC_GroupBoxLabel :
+                    case SC_GroupBoxCheckBox :
+                    {
+                        const Qt::Alignment hAlign = groupBox->textAlignment & Qt::AlignHorizontal_Mask;
+                        const int dx               = ( hAlign == Qt::AlignRight ) ? -4 : ( hAlign == Qt::AlignHCenter ? 0 : 4 );
+                        ret.translate( dx, padV );
+                        break;
+                    }
+                    default :
+                        break;
+                }
+            }
+
+            // drawCheckBox 描边绘制在 rect 边缘上，留出 1px 防止在顶边/左边被控件区域裁剪。
+            if ( subControl == SC_GroupBoxCheckBox )
+            {
+                if ( ret.top() < 1 )
+                {
                     ret.moveTop( 1 );
-                    break;
-                default :
-                    break;
+                }
+                if ( ret.left() < 1 )
+                {
+                    ret.moveLeft( 1 );
+                }
+            }
+            else if ( subControl == SC_GroupBoxLabel && hasCheckBox && ( isFlat || gbStyle != GroupBoxHeaderCard ) )
+            {
+                const int indH = proxy()->pixelMetric( PM_IndicatorHeight, groupBox, widget );
+                const int dy   = ( indH >= groupBox->fontMetrics.height() ) ? 1 : 0;
+                const int dx   = ( isFlat && groupBox->direction == Qt::LeftToRight ) ? 1 : 0;
+                ret.translate( dx, dy );
             }
             break;
         }
@@ -5997,11 +6215,10 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
                     contentRect.adjust( 0, 0, -( mbi + 4 ), 0 );
                 }
 
-                const QChar glyph    = toolbutton->icon.isNull() ? buttonIconGlyph( widget ) : QChar();
-                const bool hasGlyph  = !glyph.isNull();
-                const QColor fgColor = buttonForegroundColor( option, widget );
-                const Qt::ToolButtonStyle effectiveStyle =
-                    resolveToolButtonStyle( toolbutton, widget, proxy(), hasGlyph );
+                const QChar glyph                        = toolbutton->icon.isNull() ? buttonIconGlyph( widget ) : QChar();
+                const bool hasGlyph                      = !glyph.isNull();
+                const QColor fgColor                     = buttonForegroundColor( option, widget );
+                const Qt::ToolButtonStyle effectiveStyle = resolveToolButtonStyle( toolbutton, widget, proxy(), hasGlyph );
                 // Arrow type always overrules and is always shown
                 // FluentUI don't have arrow type
                 bool hasArrow =
@@ -6020,8 +6237,7 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
                     painter->setFont( toolbutton->font );
                     const QString text = toolButtonElideText( toolbutton, textRect, alignment );
                     painter->setPen( fgColor );
-                    proxy()->drawItemText(
-                        painter, textRect, alignment, toolbutton->palette, toolbutton->state & State_Enabled, text );
+                    proxy()->drawItemText( painter, textRect, alignment, toolbutton->palette, toolbutton->state & State_Enabled, text );
                 }
                 else
                 {
@@ -6102,35 +6318,28 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
                                                          ? contentRect.top() + ( contentRect.height() - totalHeight ) / 2
                                                          : contentRect.top();
 
-                            pr = QRect( contentRect.left(), startY, contentRect.width(), pmSize.height() );
+                            pr                = QRect( contentRect.left(), startY, contentRect.width(), pmSize.height() );
                             const int textTop = startY + pmSize.height() + vSpacing;
-                            tr = QRect( contentRect.left(),
-                                        textTop,
-                                        contentRect.width(),
-                                        qMax( 0, contentRect.bottom() - textTop + 1 ) );
+                            tr = QRect( contentRect.left(), textTop, contentRect.width(), qMax( 0, contentRect.bottom() - textTop + 1 ) );
                             alignment |= Qt::AlignCenter;
                         }
                         else
                         {
                             // 按 WinUI 3 规范：图标与文字保持 8px 间距整体水平居中，非 autoRaise 与标准 Button 对齐 11px 可视留白。
-                            const int hPad       = ( toolbutton->state & State_AutoRaise ) ? 8 : 10;
-                            const QRect inner    = contentRect.marginsRemoved( QMargins( hPad, 0, hPad, 0 ) );
-                            const int textWidth  = painter->fontMetrics().size( mnemonicFlags, toolbutton->text ).width();
-                            const int totalWidth = pmSize.width() + pushButtonIconSpacing + textWidth;
-                            const QRect layoutRect =
-                                totalWidth <= inner.width() ? inner : contentRect.marginsRemoved( QMargins( 2, 0, 2, 0 ) );
-                            const int startX = totalWidth <= layoutRect.width()
-                                                   ? layoutRect.left() + ( layoutRect.width() - totalWidth ) / 2
-                                                   : layoutRect.left();
+                            const int hPad         = ( toolbutton->state & State_AutoRaise ) ? 8 : 10;
+                            const QRect inner      = contentRect.marginsRemoved( QMargins( hPad, 0, hPad, 0 ) );
+                            const int textWidth    = painter->fontMetrics().size( mnemonicFlags, toolbutton->text ).width();
+                            const int totalWidth   = pmSize.width() + pushButtonIconSpacing + textWidth;
+                            const QRect layoutRect = totalWidth <= inner.width() ? inner
+                                                                                 : contentRect.marginsRemoved( QMargins( 2, 0, 2, 0 ) );
+                            const int startX       = totalWidth <= layoutRect.width()
+                                                         ? layoutRect.left() + ( layoutRect.width() - totalWidth ) / 2
+                                                         : layoutRect.left();
 
                             pr                 = QRect( startX, layoutRect.top(), pmSize.width(), layoutRect.height() );
                             const int textLeft = startX + pmSize.width() + pushButtonIconSpacing;
-                            tr                 = QRect( textLeft,
-                                        layoutRect.top(),
-                                        qMax( 0, layoutRect.right() - textLeft + 1 ),
-                                        layoutRect.height() );
-                            alignment |= Qt::AlignVCenter
-                                         | ( toolbutton->direction == Qt::RightToLeft ? Qt::AlignRight : Qt::AlignLeft );
+                            tr = QRect( textLeft, layoutRect.top(), qMax( 0, layoutRect.right() - textLeft + 1 ), layoutRect.height() );
+                            alignment |= Qt::AlignVCenter | ( toolbutton->direction == Qt::RightToLeft ? Qt::AlignRight : Qt::AlignLeft );
                         }
 
                         QRect vPr = QStyle::visualRect( toolbutton->direction, rect, pr );
@@ -6148,8 +6357,7 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
                         vTr.translate( shiftX, shiftY );
                         const QString text = toolButtonElideText( toolbutton, vTr, alignment );
                         painter->setPen( fgColor );
-                        proxy()->drawItemText(
-                            painter, vTr, alignment, toolbutton->palette, toolbutton->state & State_Enabled, text );
+                        proxy()->drawItemText( painter, vTr, alignment, toolbutton->palette, toolbutton->state & State_Enabled, text );
                     }
                     else
                     {
@@ -6243,9 +6451,8 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
                         PainterStateGuard psg( painter );
                         painter->setRenderHint( QPainter::Antialiasing, false );
 
-                        const QColor lineColor = highContrastTheme ? f->palette.buttonText().color()
-                                                                   : winUI3Color( dividerStrokeDefault );
-                        const int thickness = qMax( 1, lw );
+                        const QColor lineColor = highContrastTheme ? f->palette.buttonText().color() : winUI3Color( dividerStrokeDefault );
+                        const int thickness    = qMax( 1, lw );
                         if ( frameShape == QFrame::HLine )
                         {
                             const int y = r.y() + ( r.height() - thickness ) / 2;
@@ -6480,8 +6687,7 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
                     const int indSize = proxy()->pixelMetric( PM_MenuButtonIndicator, btn, widget );
                     availRect.adjust( 0, 0, -indSize, 0 );
                 }
-                const QRect innerRect = availRect.marginsRemoved(
-                    QMargins( pushButtonContentHMargin, 0, pushButtonContentHMargin, 0 ) );
+                const QRect innerRect = availRect.marginsRemoved( QMargins( pushButtonContentHMargin, 0, pushButtonContentHMargin, 0 ) );
 
                 int tf = Qt::AlignCenter | Qt::TextShowMnemonic;
                 if ( !proxy()->styleHint( SH_UnderlineShortcut, btn, widget ) )
@@ -6527,21 +6733,15 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
                         const int mnemonicFlags = tf & ( Qt::TextShowMnemonic | Qt::TextHideMnemonic );
                         const int textWidth     = painter->fontMetrics().size( mnemonicFlags, btn->text ).width();
                         const int totalWidth    = iconSize.width() + pushButtonIconSpacing + textWidth;
-                        const QRect layoutRect  = totalWidth <= innerRect.width()
-                                                      ? innerRect
-                                                      : availRect.marginsRemoved( QMargins( 2, 0, 2, 0 ) );
-                        const int startX        = totalWidth <= layoutRect.width()
-                                                      ? layoutRect.left() + ( layoutRect.width() - totalWidth ) / 2
-                                                      : layoutRect.left();
+                        const QRect layoutRect  = totalWidth <= innerRect.width() ? innerRect
+                                                                                  : availRect.marginsRemoved( QMargins( 2, 0, 2, 0 ) );
+                        const int startX = totalWidth <= layoutRect.width() ? layoutRect.left() + ( layoutRect.width() - totalWidth ) / 2
+                                                                            : layoutRect.left();
 
                         iconRect           = QRect( startX, layoutRect.y(), iconSize.width(), layoutRect.height() );
                         const int textLeft = startX + iconSize.width() + pushButtonIconSpacing;
-                        textRect           = QRect( textLeft,
-                                          layoutRect.y(),
-                                          qMax( 0, layoutRect.right() - textLeft + 1 ),
-                                          layoutRect.height() );
-                        tf = ( tf & ~Qt::AlignHorizontal_Mask )
-                             | ( btn->direction == Qt::RightToLeft ? Qt::AlignRight : Qt::AlignLeft );
+                        textRect = QRect( textLeft, layoutRect.y(), qMax( 0, layoutRect.right() - textLeft + 1 ), layoutRect.height() );
+                        tf = ( tf & ~Qt::AlignHorizontal_Mask ) | ( btn->direction == Qt::RightToLeft ? Qt::AlignRight : Qt::AlignLeft );
                     }
 
                     QRect vIconRect = visualRect( btn->direction, btn->rect, iconRect );
@@ -6643,13 +6843,11 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
                         targetBgColor = controlFillBrush( option, ControlType::Control ).color();
                     }
 
-                    const QColor bgColor = transitionsEnabled()
-                                               ? animateButtonBgColor( option->styleObject,
-                                                                       targetBgColor,
-                                                                       colorSchemeIndex,
-                                                                       isPressedNow || !isEnabled,
-                                                                       isCurrentChecked )
-                                               : targetBgColor;
+                    const QColor bgColor =
+                        transitionsEnabled()
+                            ? animateButtonBgColor(
+                                  option->styleObject, targetBgColor, colorSchemeIndex, isPressedNow || !isEnabled, isCurrentChecked )
+                            : targetBgColor;
 
                     painter->setBrush( bgColor );
                     painter->drawRoundedRect( rect, radius, radius );
@@ -6669,8 +6867,8 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
                 {
                     PainterStateGuard psg( painter );
 
-                    const auto indSize  = proxy()->pixelMetric( PM_MenuButtonIndicator, btn, widget );
-                    const auto indRect  = QRect( rect.right() - indSize - 2, rect.top(), indSize, rect.height() );
+                    const auto indSize = proxy()->pixelMetric( PM_MenuButtonIndicator, btn, widget );
+                    const auto indRect = QRect( rect.right() - indSize - 2, rect.top(), indSize, rect.height() );
                     const auto vindRect =
                         /*visualRect(btn->direction, textRect, indRect)*/ indRect;
                     rect.setWidth( rect.width() - indSize );
@@ -6985,21 +7183,21 @@ void FluentUI3Style::drawControl( ControlElement element, const QStyleOption* op
                 painter->setBrush( header->palette.button() );
                 painter->drawRect( header->rect );
 
-                const QColor borderColor =
-                    highContrastTheme ? header->palette.buttonText().color() : WINUI3Colors[ colorSchemeIndex ][ frameColorLight ];
-                const bool isRtl = option->direction == Qt::RightToLeft;
+                const QColor borderColor = highContrastTheme ? header->palette.buttonText().color()
+                                                             : WINUI3Colors[ colorSchemeIndex ][ frameColorLight ];
+                const bool isRtl         = option->direction == Qt::RightToLeft;
                 painter->setBrush( Qt::NoBrush );
 
 #if QT_VERSION >= QT_VERSION_CHECK( 6, 0, 0 )
                 // Qt 6 的 QTableView 使用 QPen(gridColor, 1) + line.translated(0.5, 0.5) 绘制网格线；
                 // 保持与 drawControl 入口及 Qt 6.12 qwindows11style.cpp 一致的抗锯齿与单侧 L 形折线，兼顾对齐与线宽均匀。
-                const QPointF tr            = isRtl ? option->rect.topLeft() : option->rect.topRight();
-                const QPointF br            = isRtl ? option->rect.bottomLeft() : option->rect.bottomRight();
-                const QPointF bl            = isRtl ? option->rect.bottomRight() : option->rect.bottomLeft();
-                constexpr QPointF trOfs     = QPointF( 0.5, 0.0 );
-                constexpr QPointF brOfs     = QPointF( 0.5, 0.5 );
-                constexpr QPointF blOfs     = QPointF( 0.0, 0.5 );
-                const QPointF points[ 3 ]   = { tr + trOfs, br + brOfs, bl + blOfs };
+                const QPointF tr          = isRtl ? option->rect.topLeft() : option->rect.topRight();
+                const QPointF br          = isRtl ? option->rect.bottomLeft() : option->rect.bottomRight();
+                const QPointF bl          = isRtl ? option->rect.bottomRight() : option->rect.bottomLeft();
+                constexpr QPointF trOfs   = QPointF( 0.5, 0.0 );
+                constexpr QPointF brOfs   = QPointF( 0.5, 0.5 );
+                constexpr QPointF blOfs   = QPointF( 0.0, 0.5 );
+                const QPointF points[ 3 ] = { tr + trOfs, br + brOfs, bl + blOfs };
                 QPen pen( borderColor, 1 );
                 pen.setJoinStyle( Qt::MiterJoin );
                 painter->setPen( pen );
@@ -7531,7 +7729,6 @@ void FluentUI3Style::drawSplitter( const QStyleOption* option, QPainter* painter
         radius = barHeight / 2.0;
     }
 
-
     QColor barColor;
     if ( !option->state.testFlag( State_Enabled ) )
     {
@@ -7566,6 +7763,14 @@ int FluentUI3Style::styleHint( StyleHint hint, const QStyleOption* opt, const QW
                 return opt->palette.text().color().rgba();
             }
             return 0;
+#if QT_CONFIG( groupbox )
+        case SH_GroupBox_TextLabelVerticalAlignment :
+        {
+            const auto* groupBox = qstyleoption_cast<const QStyleOptionGroupBox*>( opt );
+            const bool isFlat    = groupBox && ( groupBox->features & QStyleOptionFrame::Flat );
+            return ( !isFlat && resolveGroupBoxStyle( widget ) == GroupBoxOutlined ) ? Qt::AlignVCenter : Qt::AlignTop;
+        }
+#endif  // QT_CONFIG(groupbox)
         case SH_ItemView_ShowDecorationSelected :
             return 1;
         case SH_TabBar_Alignment :
@@ -7778,8 +7983,7 @@ QSize FluentUI3Style::sizeFromContents( ContentsType type, const QStyleOption* o
             if ( hasIcon && !hasText )
             {
                 // 1. 纯图标按钮：直接按图标尺寸计算，避免 QPushButton::sizeHint() 的 "XXXX" 占位宽度
-                QSize iconSize = hasGlyph ? buttonGlyphIconSize( option, widget, btn->iconSize )
-                                          : btn->icon.actualSize( btn->iconSize );
+                QSize iconSize = hasGlyph ? buttonGlyphIconSize( option, widget, btn->iconSize ) : btn->icon.actualSize( btn->iconSize );
                 if ( iconSize.isEmpty() )
                 {
                     iconSize = btn->iconSize;
@@ -7813,9 +8017,8 @@ QSize FluentUI3Style::sizeFromContents( ContentsType type, const QStyleOption* o
                 w += hMargin;
                 h += vMargin;
 
-                const bool isFlat = btn->features.testFlag( QStyleOptionButton::Flat );
-                const bool isCircle =
-                    widget && widget->property( ButtonShapeProperty ).toString() == QLatin1String( ButtonShapeCircle );
+                const bool isFlat   = btn->features.testFlag( QStyleOptionButton::Flat );
+                const bool isCircle = widget && widget->property( ButtonShapeProperty ).toString() == QLatin1String( ButtonShapeCircle );
                 if ( hasText && !isFlat && !isCircle )
                 {
                     w = qMax( w, minTextWidth );
@@ -7832,15 +8035,14 @@ QSize FluentUI3Style::sizeFromContents( ContentsType type, const QStyleOption* o
             contentSize = QProxyStyle::sizeFromContents( type, option, size, widget );
             if ( auto optionTbtn = qstyleoption_cast<const QStyleOptionToolButton*>( option ) )
             {
-                const QChar glyph   = buttonIconGlyph( widget );
-                const bool hasGlyph = !glyph.isNull() && optionTbtn->icon.isNull();
-                const Qt::ToolButtonStyle effectiveStyle =
-                    resolveToolButtonStyle( optionTbtn, widget, proxy(), hasGlyph );
-                const bool autoRaise = optionTbtn->state & State_AutoRaise;
-                const int hPad       = autoRaise ? 8 : 10;
-                const int menuExtra  = ( optionTbtn->features & QStyleOptionToolButton::HasMenu )
-                                           ? proxy()->pixelMetric( PM_MenuButtonIndicator, option, widget ) + 4
-                                           : 0;
+                const QChar glyph                        = buttonIconGlyph( widget );
+                const bool hasGlyph                      = !glyph.isNull() && optionTbtn->icon.isNull();
+                const Qt::ToolButtonStyle effectiveStyle = resolveToolButtonStyle( optionTbtn, widget, proxy(), hasGlyph );
+                const bool autoRaise                     = optionTbtn->state & State_AutoRaise;
+                const int hPad                           = autoRaise ? 8 : 10;
+                const int menuExtra                      = ( optionTbtn->features & QStyleOptionToolButton::HasMenu )
+                                                               ? proxy()->pixelMetric( PM_MenuButtonIndicator, option, widget ) + 4
+                                                               : 0;
 
                 if ( effectiveStyle == Qt::ToolButtonIconOnly )
                 {
@@ -7868,27 +8070,25 @@ QSize FluentUI3Style::sizeFromContents( ContentsType type, const QStyleOption* o
                 }
                 else if ( effectiveStyle == Qt::ToolButtonTextBesideIcon )
                 {
-                    QSize iconSize = hasGlyph ? buttonGlyphIconSize( option, widget, optionTbtn->iconSize )
-                                              : ( !optionTbtn->icon.isNull() ? optionTbtn->icon.actualSize( optionTbtn->iconSize )
-                                                                             : QSize() );
+                    QSize iconSize = hasGlyph
+                                         ? buttonGlyphIconSize( option, widget, optionTbtn->iconSize )
+                                         : ( !optionTbtn->icon.isNull() ? optionTbtn->icon.actualSize( optionTbtn->iconSize ) : QSize() );
                     if ( !optionTbtn->icon.isNull() && iconSize.isEmpty() )
                     {
                         iconSize = optionTbtn->iconSize;
                     }
-                    const int textW = optionTbtn->text.isEmpty()
-                                          ? 0
-                                          : optionTbtn->fontMetrics.size( Qt::TextShowMnemonic, optionTbtn->text ).width();
-                    const int minW  = ( iconSize.isEmpty() ? 0 : iconSize.width() + ( textW > 0 ? pushButtonIconSpacing : 0 ) )
-                                     + textW + 2 * ( hPad + buttonBevelInset ) + menuExtra;
+                    const int textW =
+                        optionTbtn->text.isEmpty() ? 0 : optionTbtn->fontMetrics.size( Qt::TextShowMnemonic, optionTbtn->text ).width();
+                    const int minW = ( iconSize.isEmpty() ? 0 : iconSize.width() + ( textW > 0 ? pushButtonIconSpacing : 0 ) ) + textW
+                                     + 2 * ( hPad + buttonBevelInset ) + menuExtra;
                     contentSize.setWidth( qMax( contentSize.width() + menuExtra, minW ) );
                     contentSize.setHeight( qMax( contentSize.height(), iconSize.height() + 8 ) );
                 }
                 else if ( effectiveStyle == Qt::ToolButtonTextOnly )
                 {
-                    const int textW = optionTbtn->text.isEmpty()
-                                          ? 0
-                                          : optionTbtn->fontMetrics.size( Qt::TextShowMnemonic, optionTbtn->text ).width();
-                    const int minW  = textW + 2 * ( hPad + buttonBevelInset ) + menuExtra;
+                    const int textW =
+                        optionTbtn->text.isEmpty() ? 0 : optionTbtn->fontMetrics.size( Qt::TextShowMnemonic, optionTbtn->text ).width();
+                    const int minW = textW + 2 * ( hPad + buttonBevelInset ) + menuExtra;
                     contentSize.setWidth( qMax( contentSize.width() + menuExtra, minW ) );
                 }
 
@@ -8080,6 +8280,18 @@ QSize FluentUI3Style::sizeFromContents( ContentsType type, const QStyleOption* o
             }
         }
         break;
+#if QT_CONFIG( groupbox )
+        case CT_GroupBox :
+            contentSize = QProxyStyle::sizeFromContents( type, option, size, widget );
+            if ( const auto* groupBox = qstyleoption_cast<const QStyleOptionGroupBox*>( option ) )
+            {
+                if ( !( groupBox->features & QStyleOptionFrame::Flat ) && resolveGroupBoxStyle( widget ) == GroupBoxHeaderCard )
+                {
+                    contentSize += QSize( 8, 16 );
+                }
+            }
+            break;
+#endif  // QT_CONFIG(groupbox)
         default :
             contentSize = QProxyStyle::sizeFromContents( type, option, size, widget );
             break;
@@ -8238,11 +8450,11 @@ int FluentUI3Style::pixelMetric( PixelMetric metric, const QStyleOption* option,
         case PM_ToolTipLabelFrameWidth :
             res = toolTipShadowBorderWidth + toolTipContentPadding;
             break;
-// #if QT_CONFIG( splitter )
-//         case PM_SplitterWidth :
-//             res = 6;
-//             break;
-// #endif
+            // #if QT_CONFIG( splitter )
+            //         case PM_SplitterWidth :
+            //             res = 6;
+            //             break;
+            // #endif
         default :
             res = QProxyStyle::pixelMetric( metric, option, widget );
     }
@@ -8333,6 +8545,12 @@ void FluentUI3Style::polish( QWidget* widget )
         widget->setAttribute( Qt::WA_Hover );
         widget->installEventFilter( this );
     }
+#if QT_CONFIG( groupbox )
+    if ( qobject_cast<QGroupBox*>( widget ) )
+    {
+        widget->installEventFilter( this );
+    }
+#endif  // QT_CONFIG(groupbox)
 
     if ( auto* checkBox = qobject_cast<QCheckBox*>( widget ) )
     {
@@ -8427,8 +8645,8 @@ void FluentUI3Style::polish( QWidget* widget )
         {
             if ( QComboBox* comboBox = ComboBoxPopupAnimator::comboBoxForPopup( widget ) )
             {
-                if ( auto* animator = static_cast<ComboBoxPopupAnimator*>(
-                         comboBox->property( cBPopupAnimatorProperty ).value<QObject*>() ) )
+                if ( auto* animator =
+                         static_cast<ComboBoxPopupAnimator*>( comboBox->property( cBPopupAnimatorProperty ).value<QObject*>() ) )
                 {
                     animator->attachPopup( widget );
                 }
@@ -8579,6 +8797,12 @@ void FluentUI3Style::unpolish( QWidget* widget )
     {
         widget->removeEventFilter( this );
     }
+#if QT_CONFIG( groupbox )
+    if ( qobject_cast<QGroupBox*>( widget ) )
+    {
+        widget->removeEventFilter( this );
+    }
+#endif  // QT_CONFIG(groupbox)
     if ( auto* checkBox = qobject_cast<QCheckBox*>( widget ) )
     {
         checkBox->removeEventFilter( this );
@@ -9005,9 +9229,7 @@ QColor FluentUI3Style::calculateAccentColor( const QStyleOption* option ) const
         return winUI3Color( fillAccentDisabled );
     }
 
-    const auto alphaColor = isPressed( option ) ? fillAccentTertiary
-                            : isHover( option ) ? fillAccentSecondary
-                                                : fillAccentDefault;
+    const auto alphaColor = isPressed( option ) ? fillAccentTertiary : isHover( option ) ? fillAccentSecondary : fillAccentDefault;
     const auto alpha      = winUI3Color( alphaColor );
     QColor col            = accentColor( option );
     col.setAlpha( alpha.alpha() );
@@ -9101,15 +9323,14 @@ void FluentUI3Style::drawControlBorder( QPainter* painter,
                                         bool isAccentBorder ) const
 {
     PainterStateGuard psg( painter );
-    const bool isHovered = option->state & State_MouseOver;
-    const QColor borderCol =
-        highContrastTheme ?
+    const bool isHovered   = option->state & State_MouseOver;
+    const QColor borderCol = highContrastTheme ?
 #if QT_VERSION >= QT_VERSION_CHECK( 6, 6, 0 )
-                          option->palette.color( isHovered ? QPalette::Accent : QPalette::ButtonText )
+                                               option->palette.color( isHovered ? QPalette::Accent : QPalette::ButtonText )
 #else
-                          option->palette.color( isHovered ? QPalette::Highlight : QPalette::ButtonText )
+                                               option->palette.color( isHovered ? QPalette::Highlight : QPalette::ButtonText )
 #endif
-                          : ( isAccentBorder ? accentColor( option ) : winUI3Color( controlStrokePrimary ) );
+                                               : ( isAccentBorder ? accentColor( option ) : winUI3Color( controlStrokePrimary ) );
 
     painter->setBrush( Qt::NoBrush );
     painter->setPen( QPen( borderCol, 1.0 ) );
@@ -9119,8 +9340,7 @@ void FluentUI3Style::drawControlBorder( QPainter* painter,
     {
         // WinUI 3 点击类控件底边使用更明显的立体加强描边，仅裁剪重绘圆角轮廓底部
         PainterStateGuard bottomStrokeGuard( painter );
-        const QColor bottomStroke =
-            isAccentBorder ? winUI3Color( controlStrokeOnAccentSecondary ) : winUI3Color( controlStrokeSecondary );
+        const QColor bottomStroke = isAccentBorder ? winUI3Color( controlStrokeOnAccentSecondary ) : winUI3Color( controlStrokeSecondary );
         const QRectF bottomClip( rect.left(), rect.bottom() - 1.0, rect.width(), 1.5 );
         painter->setClipRect( bottomClip, Qt::IntersectClip );
         painter->setPen( QPen( bottomStroke, 1.0 ) );
@@ -9129,10 +9349,7 @@ void FluentUI3Style::drawControlBorder( QPainter* painter,
     }
 }
 
-void FluentUI3Style::drawInputUnderline( QPainter* painter,
-                                         const QRectF& rect,
-                                         const QStyleOption* option,
-                                         qreal roundingRadius ) const
+void FluentUI3Style::drawInputUnderline( QPainter* painter, const QRectF& rect, const QStyleOption* option, qreal roundingRadius ) const
 {
     const bool hasFocus = option->state & State_HasFocus;
     qreal focusProgress = hasFocus ? 1.0 : 0.0;
@@ -9146,11 +9363,10 @@ void FluentUI3Style::drawInputUnderline( QPainter* painter,
         const QVariant prevFocusVar = styleObject->property( "_q_input_underline_focused" );
         if ( prevFocusVar.isValid() && prevFocusVar.toBool() != hasFocus )
         {
-            const qreal startProgress =
-                ( existingAnim && existingAnim->state() == QAbstractAnimation::Running )
-                    ? existingAnim->currentValue()
-                    : ( hasFocus ? 0.0 : 1.0 );
-            auto* anim = new QNumberStyleAnimation( styleObject );
+            const qreal startProgress = ( existingAnim && existingAnim->state() == QAbstractAnimation::Running )
+                                            ? existingAnim->currentValue()
+                                            : ( hasFocus ? 0.0 : 1.0 );
+            auto* anim                = new QNumberStyleAnimation( styleObject );
             anim->setStartValue( startProgress );
             anim->setEndValue( hasFocus ? 1.0 : 0.0 );
             anim->setDuration( 300 );
@@ -9169,8 +9385,7 @@ void FluentUI3Style::drawInputUnderline( QPainter* painter,
     // 失焦稳态与动画未完全展开时，先绘制默认深灰底边作为底衬
     if ( focusProgress < 1.0 )
     {
-        drawRoundedUnderline(
-            painter, rect, rect, roundingRadius, winUI3Color( inputStrokeBottomDefault ), inputUnderlineDefaultHeight );
+        drawRoundedUnderline( painter, rect, rect, roundingRadius, winUI3Color( inputStrokeBottomDefault ), inputUnderlineDefaultHeight );
     }
 
     // 获焦或动画过程中，从中心按进度展开 Accent 底边
@@ -9297,15 +9512,17 @@ QColor FluentUI3Style::buttonForegroundColor( const QStyleOption* option, const 
         {
             return winUI3Color( textOnAccentDisabled );
         }
-        return option->state.testFlag( QStyle::State_Sunken )
-                   ? winUI3Color( textOnAccentSecondary )
-                   : winUI3Color( textOnAccentPrimary );
+        return option->state.testFlag( QStyle::State_Sunken ) ? winUI3Color( textOnAccentSecondary ) : winUI3Color( textOnAccentPrimary );
     }
 
     return controlTextColor( option );
 }
 
-void FluentUI3Style::drawGlyphIcon( QPainter* painter, const QRect& rect, const QChar& glyph, const QSize& iconSize, const QColor& color ) const
+void FluentUI3Style::drawGlyphIcon( QPainter* painter,
+                                    const QRect& rect,
+                                    const QChar& glyph,
+                                    const QSize& iconSize,
+                                    const QColor& color ) const
 {
     if ( glyph.isNull() || !rect.isValid() )
     {
@@ -9407,6 +9624,23 @@ void FluentUI3Style::drawSliderHandleShadow( QPainter* painter, const QPointF& c
 
 bool FluentUI3Style::eventFilter( QObject* watched, QEvent* event )
 {
+#if QT_CONFIG( groupbox )
+    if ( event->type() == QEvent::DynamicPropertyChange )
+    {
+        if ( auto* groupBox = qobject_cast<QGroupBox*>( watched ) )
+        {
+            const auto* propEvt = static_cast<QDynamicPropertyChangeEvent*>( event );
+            if ( propEvt->propertyName() == GroupBoxStyleProperty || propEvt->propertyName() == NoRoundedCorners )
+            {
+                // 触发 QGroupBox::changeEvent(StyleChange) -> calculateFrame() 重算内容边距
+                QEvent styleEvt( QEvent::StyleChange );
+                QCoreApplication::sendEvent( groupBox, &styleEvt );
+                groupBox->updateGeometry();
+                groupBox->update();
+            }
+        }
+    }
+#endif  // QT_CONFIG(groupbox)
     // 实际项目有需要动态切换主题，可以使用下面这种方式，比触发setStyle()快
     // 只需要调用qApp->setProperty("_q_colorscheme");
     // 构造函数和析构函数记得把installEventFilter加上
@@ -9438,9 +9672,8 @@ bool FluentUI3Style::eventFilter( QObject* watched, QEvent* event )
 
         if ( event->type() == QEvent::Show )
         {
-            auto* animator = comboBox ? static_cast<ComboBoxPopupAnimator*>(
-                                            comboBox->property( cBPopupAnimatorProperty ).value<QObject*>() )
-                                      : nullptr;
+            auto* animator =
+                comboBox ? static_cast<ComboBoxPopupAnimator*>( comboBox->property( cBPopupAnimatorProperty ).value<QObject*>() ) : nullptr;
 
             // 若 Animator 已经启动展开动画，不再改写 popup 几何，避免破坏动画首帧。
             if ( !animator || !animator->isAnimating() )
@@ -9453,26 +9686,25 @@ bool FluentUI3Style::eventFilter( QObject* watched, QEvent* event )
             {
                 // 仅在未播放展开动画时，于本轮事件结束后按最终布局再校正一次中心，
                 // 避免干扰正在进行的双向展开动画。
-                QTimer::singleShot( 0,
-                                    popup,
-                                    [ popup ]
-                                    {
-                                        QComboBox* cb = ComboBoxPopupAnimator::comboBoxForPopup( popup );
-                                        if ( !popup->isVisible() || !cb || cb->isEditable() || !qApp
-                                             || !qApp->property( "_q_scrollHint_center" ).toBool() )
-                                        {
-                                            return;
-                                        }
+                QTimer::singleShot(
+                    0,
+                    popup,
+                    [ popup ]
+                    {
+                        QComboBox* cb = ComboBoxPopupAnimator::comboBoxForPopup( popup );
+                        if ( !popup->isVisible() || !cb || cb->isEditable() || !qApp || !qApp->property( "_q_scrollHint_center" ).toBool() )
+                        {
+                            return;
+                        }
 
-                                        if ( auto* anim = static_cast<ComboBoxPopupAnimator*>(
-                                                 cb->property( cBPopupAnimatorProperty ).value<QObject*>() );
-                                             anim && anim->isAnimating() )
-                                        {
-                                            return;
-                                        }
+                        if ( auto* anim = static_cast<ComboBoxPopupAnimator*>( cb->property( cBPopupAnimatorProperty ).value<QObject*>() );
+                             anim && anim->isAnimating() )
+                        {
+                            return;
+                        }
 
-                                        ComboBoxPopupAnimator::positionPopupForShadow( popup );
-                                    } );
+                        ComboBoxPopupAnimator::positionPopupForShadow( popup );
+                    } );
             }
         }
         else

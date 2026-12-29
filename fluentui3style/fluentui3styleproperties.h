@@ -72,6 +72,14 @@ enum DialStyle
 [[maybe_unused]] constexpr const char *ButtonShapeCircle = "circle";
 [[maybe_unused]] constexpr const char *IconGlyphProperty = "iconGlyph";
 
+[[maybe_unused]] constexpr const char *GroupBoxStyleProperty = "groupBoxStyle";
+enum GroupBoxStyle
+{
+    GroupBoxCard = 0,        // 默认：顶部外标题 + 完整闭合圆角卡片（WinUI 3 卡片分组）
+    GroupBoxHeaderCard = 1,  // 带标题栏与底部分割线的完整圆角卡片
+    GroupBoxOutlined = 2     // 柔和改良版传统断线嵌标题边框
+};
+
 [[maybe_unused]] constexpr const char *SwitchStyleProperty = "isSwitchButton";
 [[maybe_unused]] constexpr const char *NavigationViewStyleProperty = "navigationViewIndicator";
 [[maybe_unused]] constexpr const char *NoRoundedCorners = "noRoundedCorners";
