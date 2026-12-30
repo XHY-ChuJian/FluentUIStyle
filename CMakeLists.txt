@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(fluentw3uistyle VERSION 5.0.1 LANGUAGES CXX C)
+project(fluentw3uistyle VERSION 5.0.2 LANGUAGES CXX C)
 
 add_compile_definitions(FLUENTUI3STYLE_VERSION="${PROJECT_VERSION}")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/WinVersionInfo.cmake")
