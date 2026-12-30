@@ -17,6 +17,7 @@
 #include "pageprogressring.h"
 #include "pageradialgauge.h"
 #include "pagesystemresources.h"
+#include "pagetabview.h"
 #include "pagetimeline.h"
 
 
@@ -2504,6 +2505,10 @@ void MainWindow::setupExWidgetsPages()
     auto* carouselPage = new PageCarousel( ui->stackedWidget );
     carouselPage->setObjectName( QStringLiteral( "pageExCarousel" ) );
     ui->stackedWidget->addWidget( carouselPage );
+
+    auto* tabViewPage = new PageTabView( ui->stackedWidget );
+    tabViewPage->setObjectName( QStringLiteral( "pageExTabView" ) );
+    ui->stackedWidget->addWidget( tabViewPage );
 }
 
 void MainWindow::setupAudiomaticPlayerPage()
@@ -2581,6 +2586,8 @@ void MainWindow::addExWidgetsNavigation()
     const int navigationHintPageIndex  = navigationHintPage ? ui->stackedWidget->indexOf( navigationHintPage ) : -1;
     QWidget* carouselPage              = ui->stackedWidget->findChild<QWidget*>( QStringLiteral( "pageExCarousel" ) );
     const int carouselPageIndex        = carouselPage ? ui->stackedWidget->indexOf( carouselPage ) : -1;
+    QWidget* tabViewPage               = ui->stackedWidget->findChild<QWidget*>( QStringLiteral( "pageExTabView" ) );
+    const int tabViewPageIndex         = tabViewPage ? ui->stackedWidget->indexOf( tabViewPage ) : -1;
     const int audiomaticPageIndex      = m_audiomaticPlayerPage ? ui->stackedWidget->indexOf( m_audiomaticPlayerPage ) : -1;
 
     m_navExWidgetsRoot = new QTreeWidgetItem();
@@ -2638,6 +2645,10 @@ void MainWindow::addExWidgetsNavigation()
     if ( carouselPageIndex >= 0 )
     {
         addExWidgetItem( tr( "轮播图" ), carouselPageIndex, QStringLiteral( "\uE91B" ) );
+    }
+    if ( tabViewPageIndex >= 0 )
+    {
+        addExWidgetItem( tr( "标签视图" ), tabViewPageIndex, QStringLiteral( "\uE756" ) );
     }
     if ( colorPickerPageIndex >= 0 )
     {
