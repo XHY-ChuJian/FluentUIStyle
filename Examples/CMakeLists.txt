@@ -14,6 +14,7 @@ add_subdirectory(Gallery)
 add_subdirectory(SetStyleDemo)
 if(NOT ANDROID)
     add_subdirectory(Win11Clock)
+    add_subdirectory(TerminalDemo)
 endif()
 
 if(ANDROID AND QT_VERSION_MAJOR GREATER_EQUAL 6)
