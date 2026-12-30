@@ -894,7 +894,7 @@ void TerminalWindow::showProfileDropdown(const QPoint &globalAnchorPos)
     addMenuAction(menu, m_ctx->settingsIcon, tr("设置"), this, [this]() {
         openSettingsTab();
     });
-    menu->popup(globalAnchorPos);
+    menu->exec(globalAnchorPos);
 }
 
 void TerminalWindow::showTabContextMenu(int index, const QPoint &globalPos)
@@ -986,7 +986,7 @@ void TerminalWindow::showTabContextMenu(int index, const QPoint &globalPos)
     });
     actRight->setEnabled(m_tabView->tabsClosable() && index < m_tabView->count() - 1);
 
-    menu->popup(globalPos);
+    menu->exec(globalPos);
 }
 
 #include "terminalwindow.moc"

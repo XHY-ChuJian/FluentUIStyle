@@ -393,7 +393,7 @@ PageTabView::PageTabView( QWidget* parent )
                                       cloudIcon,
                                       tr( "Ubuntu" ) );
                  } );
-                 menu->popup( anchorPos );
+                 menu->exec( anchorPos );
              } );
 
     connect( tabView, &ExTabView::tabContextMenuRequested, this,
@@ -459,7 +459,7 @@ PageTabView::PageTabView( QWidget* parent )
                      } );
                  actOthers->setEnabled( tabView->tabsClosable() && tabView->count() > 1 );
 
-                 menu->popup( globalPos );
+                 menu->exec( globalPos );
              } );
 
     connect( themeCombo, QOverload<int>::of( &QComboBox::currentIndexChanged ), this,
