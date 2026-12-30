@@ -83,6 +83,7 @@ LIBS += -lExWidgets
 | `ExNavTreeWidget` | `exnavtreewidget.h` | 可折叠导航树 | 由 NavigationView 内部使用 |
 | `ExStackedWidget` | `exstackedwidget.h` | 带动画的 `QStackedWidget` | MainWindow 中央区域 |
 | `ExTabWidget` | `extabwidget.h` | 带动画的 `QTabWidget` | Tab 演示 |
+| `ExTabBar` / `ExTabView` | `extabbar.h` / `extabview.h` | WinUI 3 / Windows Terminal 风格标签栏与标签页容器，支持溢出滚动、SplitButton、跨窗拖出与合并 | ExWidgets → 标签视图 / TerminalDemo |
 | `ColorGradientSlider` | `colorgradientslider.h` | 渐变轨道滑条（ExColorPicker 内部） | ExColorPicker 内部 |
 
 ---
