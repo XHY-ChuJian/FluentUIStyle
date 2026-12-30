@@ -30,6 +30,7 @@
 #include <QTimer>
 #include <QToolTip>
 #include <QWheelEvent>
+#include <QWindow>
 #include <QtMath>
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
@@ -112,10 +113,18 @@ bool hasFontFamily(const QString &family)
 int preferredAnimIntervalMs(const QWidget *w)
 {
     qreal hz = 60.0;
-    if (w && w->screen())
-        hz = w->screen()->refreshRate();
-    else if (QGuiApplication::primaryScreen())
-        hz = QGuiApplication::primaryScreen()->refreshRate();
+    QScreen *scr = nullptr;
+#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+    if (w)
+        scr = w->screen();
+#else
+    if (w && w->window() && w->window()->windowHandle())
+        scr = w->window()->windowHandle()->screen();
+#endif
+    if (!scr)
+        scr = QGuiApplication::primaryScreen();
+    if (scr)
+        hz = scr->refreshRate();
     hz = qBound<qreal>(60.0, hz, 240.0);
     return qMax(4, qFloor(1000.0 / hz));
 }
@@ -2961,7 +2970,11 @@ bool ExTabBarPrivate::wheel(QWheelEvent *event)
     if (!m_layout.isOverflowing)
         return false;
 
+#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
     const QPointF p = event->position();
+#else
+    const QPointF p = event->posF();
+#endif
     const bool inScrollZone = m_layout.viewportRect(m_cfg).contains(p)
                               || m_layout.scrollLeftRect(m_cfg).contains(p)
                               || m_layout.scrollRightRect(m_cfg).contains(p);

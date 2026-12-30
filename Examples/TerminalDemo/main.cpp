@@ -31,9 +31,13 @@ int main(int argc, char *argv[])
     app.setOrganizationName(QStringLiteral("Window11Style"));
 
     QFont font;
+#if QT_VERSION >= QT_VERSION_CHECK(5, 13, 0)
     font.setFamilies({QStringLiteral("Segoe UI Variable Text"),
                       QStringLiteral("Segoe UI"),
                       QStringLiteral("Microsoft YaHei UI")});
+#else
+    font.setFamily(QStringLiteral("Segoe UI"));
+#endif
     font.setPixelSize(12);
     font.setHintingPreference(QFont::PreferNoHinting);
     app.setFont(font);
