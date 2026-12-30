@@ -13,6 +13,7 @@
 #include <QScrollArea>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <QVariant>
 
 namespace
 {
